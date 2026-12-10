@@ -16,3 +16,5 @@ anyhow.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Anki's shared I/O APIs rely on the io-util feature supplied by its desktop workspace.
+tokio = { workspace = true, features = ["io-util"] }

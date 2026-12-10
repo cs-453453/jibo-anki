@@ -3,10 +3,11 @@ use std::io::{self, BufRead, Write};
 use std::sync::LazyLock;
 use std::time::Instant;
 
+use anki::card::CardId;
 use anki::collection::{Collection, CollectionBuilder};
 use anki::decks::DeckId;
 use anki::scheduler::answering::{CardAnswer, Rating};
-use anki::scheduler::queue::QueuedCard;
+use anki::scheduler::states::SchedulingStates;
 use anki::services::{DecksService, ImportExportService};
 use anki::timestamp::TimestampMillis;
 use anki_proto::decks::GetDeckNamesRequest;
@@ -29,14 +30,23 @@ enum Request {
 
 struct Review {
     collection: Collection,
-    active: Option<(QueuedCard, Instant, Option<String>)>,
+    active: Option<ActiveCard>,
+}
+
+struct ActiveCard {
+    id: CardId,
+    states: SchedulingStates,
+    shown: Instant,
+    back: String,
+    revealed: bool,
 }
 
 static DIVIDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)<hr\b[^>]*\bid\s*=\s*(?:"answer"|'answer'|answer\b)[^>]*>"#).unwrap());
 
 fn text(html: &str, fallback: &str) -> String {
-    let result = anki::text::strip_html_for_tts(html);
+    let no_audio = anki::card_rendering::strip_av_tags(html);
+    let result = anki::text::strip_html_for_tts(&no_audio);
     let result = result.split_whitespace().collect::<Vec<_>>().join(" ");
     if result.is_empty() {
         fallback.into()
@@ -76,25 +86,35 @@ impl Review {
                 col.set_current_deck(deck)?;
                 self.active = None;
                 if let Some(card) = col.get_next_card()? {
-                    let rendered = col.render_existing_card(card.card.id, false, false)?;
+                    let rendered = col.render_existing_card(card.card.id(), false, false)?;
                     let front = text(&rendered.question(), "No readable question.");
                     let answer = rendered.answer();
                     let back = text(DIVIDER.splitn(&answer, 2).last().unwrap_or(&answer), "No readable answer.");
-                    self.active = Some((card, Instant::now(), Some(back)));
+                    self.active = Some(ActiveCard {
+                        id: card.card.id(),
+                        states: card.states,
+                        shown: Instant::now(),
+                        back,
+                        revealed: false,
+                    });
                     return Ok(json!({"front": front}));
                 }
                 Ok(Value::Null)
             }
             Request::Reveal => {
-                let (_, _, back) = self.active.as_ref().context("No card is active")?;
-                Ok(json!(back.as_ref().context("No answer is available")?))
+                let card = self.active.as_mut().context("No card is active")?;
+                card.revealed = true;
+                Ok(json!(card.back))
             }
             Request::Grade { ease } => {
                 if !(1..=4).contains(&ease) {
                     bail!("Invalid grade");
                 }
-                let (queued, shown, _) = self.active.take().context("No card is active")?;
-                let states = queued.states;
+                if !self.active.as_ref().is_some_and(|card| card.revealed) {
+                    bail!("Reveal the answer before grading");
+                }
+                let ActiveCard { id, states, shown, .. } =
+                    self.active.take().context("No card is active")?;
                 let (rating, new_state) = match ease {
                     1 => (Rating::Again, states.again),
                     2 => (Rating::Hard, states.hard),
@@ -102,7 +122,7 @@ impl Review {
                     _ => (Rating::Easy, states.easy),
                 };
                 col.answer_card(&mut CardAnswer {
-                    card_id: queued.card.id,
+                    card_id: id,
                     current_state: states.current,
                     new_state,
                     rating,
