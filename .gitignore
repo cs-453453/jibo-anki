@@ -1,0 +1,6 @@
+config.json
+dist/
+.venv/
+__pycache__/
+*.anki2*
+*.media
