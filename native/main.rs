@@ -144,7 +144,7 @@ impl Review {
             }
             Request::Import { path } => {
                 self.active = None;
-                ImportExportService::import_anki_package(col, ImportAnkiPackageRequest {
+                let _ = ImportExportService::import_anki_package(col, ImportAnkiPackageRequest {
                     package_path: path,
                     options: Some(ImportAnkiPackageOptions {
                         with_scheduling: true,

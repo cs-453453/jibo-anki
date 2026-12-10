@@ -43,12 +43,14 @@ cat > out/jibo-toolchain/ar <<SCRIPT
 exec "$zig" ar "\$@"
 SCRIPT
 chmod +x out/jibo-toolchain/{cc,ar}
-export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER="$upstream/out/jibo-toolchain/cc"
-export CC_armv7_unknown_linux_musleabihf="$CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER"
+export CC_armv7_unknown_linux_musleabihf="$upstream/out/jibo-toolchain/cc"
 export AR_armv7_unknown_linux_musleabihf="$upstream/out/jibo-toolchain/ar"
 export PROTOC_BINARY="$protoc"
 export CARGO_PROFILE_RELEASE_STRIP=symbols
 export CARGO_PROFILE_RELEASE_DEBUG=0
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 rustup target add "$target"
-cargo build --release --target "$target" --package jibo-anki-core
+host="$(rustc -vV | sed -n 's/^host: //p')"
+linker="$(rustc --print sysroot)/lib/rustlib/$host/bin/rust-lld"
+cargo rustc --release --target "$target" --package jibo-anki-core -- \
+    -C linker="$linker" -C linker-flavor=ld.lld
