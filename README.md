@@ -1,53 +1,19 @@
 # Anki Review for Jibo
 
-Study due flashcards from a dedicated Anki collection on Jibo. Choose a deck, hear the question through Jibo’s built-in text-to-speech, tap **Reveal** to hear the answer, then tap **Again**, **Hard**, **Good**, or **Easy**. **Repeat** reads the current side again. Swipe down to leave.
-
-The companion runs the official Anki Python/Rust core on your computer and records ratings with Anki’s scheduler. Jibo runs the touch interface and speech. Cards are presented as plain text. Image alt text can be read aloud, and HTML formatting and audio clips are omitted. Reviews stay in the companion’s collection. This project uses a separate collection with no automatic AnkiWeb sync.
+Review flashcards directly on Jibo. His built-in voice reads each side aloud, and Anki’s original scheduler saves your grades on the robot. Review and card creation work offline.
 
 ## Install
 
-You need Jibo running 5x1 / BEam 3.2.0 or later, BEacon, Python 3.12, and a computer on the same trusted network as Jibo.
+1. On a 5x1 Jibo running BEam 3.2.0 or later, use [BEacon](https://5x1.com/beacon) to install **jibo-anki.zip** from the latest stable standalone release. Open **Store → ⋯ → Upload ZIP**. Allow **Run programs** when prompted so the skill can launch its bundled Anki engine.
+2. On Jibo, open **Anki Review**. Choose **Getting Started**, then tap **Study**. Tap **Reveal** to hear the answer and **Again**, **Hard**, **Good**, or **Easy** to grade it. Tap **Repeat** to hear the current side again.
+3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. Find your saved cards in **My Cards**. Tap **Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
 
-1. Download and extract **jibo-anki-bundle.zip** from the release matching the Anki version you want. In the extracted directory, install its pinned core.
+BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, touch keyboard, speech, and scheduling work on Jibo itself after installation. The skill displays plain-text cards and keeps a local collection without AnkiWeb sync. This release does not include desktop Anki’s card browser, media display, or add-ons.
 
-   ```sh
-   python3.12 -m venv .venv
-   . .venv/bin/activate
-   python -m pip install -r requirements.txt
-   ```
+## How releases are built
 
-2. Export an **Anki Deck Package (.apkg)** in desktop Anki. Include scheduling information if you want to retain existing schedules. Import it into a new file in this directory.
+GitHub Actions checks every hour for new stable releases and prereleases from [ankitects/anki](https://github.com/ankitects/anki). It cross-compiles a statically linked ARMv7 executable from the upstream tag and verifies card creation, grading, and persistence in an emulated Cortex-A9 before publishing. Use the workflow’s optional tag input to backfill an older release.
 
-   ```sh
-   python companion.py --collection jibo.anki2 --import-apkg /path/to/deck.apkg
-   ```
+Build locally on Linux with the upstream release’s Rust toolchain, Git, Python 3, a protobuf compiler, Zig 0.15.2, and QEMU user emulation. Check out the Anki tag with its `ftl/core-repo` and `ftl/qt-repo` submodules, then run `tools/build-native.sh /path/to/anki`. The release’s corresponding-source archive contains the upstream source, those submodules, and the Jibo integration.
 
-3. Generate a token and make a local copy of the sample config.
-
-   ```sh
-   export JIBO_ANKI_TOKEN="$(python -c 'from secrets import token_urlsafe; print(token_urlsafe(32))')"
-   printf '%s\n' "$JIBO_ANKI_TOKEN"
-   cp config.example.json config.json
-   ```
-
-   Put the printed token and your computer’s LAN IPv4 address into `config.json`. Keep this file and the paired ZIP private. Use a trusted local network since the pairing connection uses HTTP.
-
-4. Build your paired ZIP. In BEacon, open **Store → ⋯ → Upload Skill ZIP**, select this ZIP, then open **Anki Review** from Jibo’s menu.
-
-   ```sh
-   python package-skill.py jibo-anki-paired.zip --config config.json
-   ```
-
-5. Run the companion with the same LAN address as the config, while keeping the token exported in the shell. Keep it running during review.
-
-   ```sh
-   python companion.py --collection jibo.anki2 --bind 192.168.1.20
-   ```
-
-## Automatic releases
-
-The workflow starts on pushes to `main` and polls GitHub hourly at minute 17. It checks every page of upstream releases, includes the latest stable release and every stable or prerelease published from December 10, 2026 UTC onward, and skips drafts. Use **Actions → Build Jibo bundles for Anki releases → Run workflow** with an exact tag to backfill an older release.
-
-Each build installs the matching Anki version from PyPI, checks that its build hash matches the upstream tag’s commit, and smoke-tests scheduling and persistence against that core. When the check passes, it publishes the BEam ZIP and companion bundle. If a matching wheel is missing or incompatible, the workflow fails for that version and retries it on the next run. The release includes the upstream commit and a pinned requirement. The release ZIP is unpaired until you build it with your local settings.
-
-The BEam structure follows [Magic Eight Ball for Jibo](https://github.com/cs-453453/jibo-magic-eight-ball). The scheduler and collection come from [Anki](https://github.com/ankitects/anki/), distributed separately under its upstream license.
+The skill uses the BEam format illustrated by [Magic Eight Ball for Jibo](https://github.com/cs-453453/jibo-magic-eight-ball) and bundles the original Anki library under the [AGPL-3.0-or-later](LICENSE).

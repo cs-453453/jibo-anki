@@ -21,7 +21,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,17 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check skill syntax
-        run: node --check index.js
+        run: |
+          node --check index.js
+          node --check engine.js
+          node --check download.js
+      - name: Install ARMv7 build and test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y protobuf-compiler qemu-user
+          python -m venv "$RUNNER_TEMP/jibo-zig"
+          "$RUNNER_TEMP/jibo-zig/bin/pip" install ziglang==0.15.2
+          echo "$RUNNER_TEMP/jibo-zig/bin" >> "$GITHUB_PATH"
       - name: Verify releases and publish bundles
         env:
           GH_TOKEN: ${{ github.token }}

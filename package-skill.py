@@ -1,4 +1,4 @@
-"""Build a BEacon skill ZIP, optionally containing local pairing settings."""
+"""Package a self-contained BEam skill with the release-matched ARMv7 core."""
 import argparse
 import json
 from pathlib import Path
@@ -7,23 +7,24 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
-parser.add_argument("--config", type=Path)
+parser.add_argument("--core", type=Path, required=True)
+parser.add_argument("--upstream", type=Path, required=True)
 args = parser.parse_args()
 
-if args.config:
-    config = json.loads(args.config.read_text())
-    if (not isinstance(config, dict) or not isinstance(config.get("host"), str)
-            or not config["host"] or type(config.get("port")) is not int
-            or not 1 <= config["port"] <= 65535 or not isinstance(config.get("token"), str)
-            or len(config["token"]) < 24 or config["token"] == "replace-with-your-pairing-token"):
-        parser.error("Provide a real host, numeric port and pairing token.")
+with args.core.open("rb") as binary:
+    header = binary.read(20)
+    if header[:6] != b"\x7fELF\x01\x01" or header[18:20] != b"(\x00":
+        parser.error("The core must be a little-endian ARM32 executable")
+metadata = json.loads(args.upstream.read_text())
 args.output.parent.mkdir(parents=True, exist_ok=True)
-if args.config:
-    args.output.touch(mode=0o600, exist_ok=False)
 with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
-    for name in ("manifest.json", "icon.png", "README.md", "package.json", "index.html", "index.js", "config.example.json"):
+    for name in ("manifest.json", "icon.png", "README.md", "LICENSE", "package.json",
+                 "index.html", "index.js", "engine.js", "download.js"):
         archive.write(ROOT / name, name)
     for asset in sorted((ROOT / "assets").glob("*.png")):
         archive.write(asset, asset.relative_to(ROOT))
-    if args.config:
-        archive.writestr("config.json", json.dumps(config))
+    archive.write(args.core, "anki-core")
+    archive.writestr("upstream.json", json.dumps(metadata, indent=2) + "\n")
+    expanded = sum(entry.file_size for entry in archive.infolist())
+if args.output.stat().st_size > 32 * 1024**2 or expanded > 64 * 1024**2:
+    parser.error("Skill ZIP exceeds the BEam installer size limits")
