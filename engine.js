@@ -62,10 +62,11 @@ class Engine {
         return this.ready.then(() => new Promise((resolve, reject) => {
             if (this.stopped || this.failure) { reject(this.failure || new Error('Session closed')); return; }
             if (this.pending) { reject(new Error('Anki is busy')); return; }
+            const timeout = ['sync', 'full_sync'].indexOf(action) === -1 ? 45000 : 600000;
             const timer = setTimeout(() => {
                 this.fail(new Error('Anki took too long to respond'));
                 this.process.kill();
-            }, 15000);
+            }, timeout);
             this.pending = { resolve: resolve, reject: reject, timer: timer };
             this.process.stdin.write(JSON.stringify(Object.assign({ action: action }, params)) + '\n');
         }));

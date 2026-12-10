@@ -52,5 +52,5 @@ export CARGO_NET_GIT_FETCH_WITH_CLI=true
 rustup target add "$target"
 host="$(rustc -vV | sed -n 's/^host: //p')"
 linker="$(rustc --print sysroot)/lib/rustlib/$host/bin/rust-lld"
-cargo rustc --release --target "$target" --package jibo-anki-core -- \
+cargo rustc --release --target "$target" --package jibo-anki-core "${@:2}" -- \
     -C linker="$linker" -C linker-flavor=ld.lld

@@ -8,7 +8,15 @@ Review flashcards directly on Jibo. His built-in voice reads each side aloud, an
 2. On Jibo, open **Anki Review**. Choose **Getting Started**, then tap **Study**. Tap **Reveal** to hear the answer and **Again**, **Hard**, **Good**, or **Easy** to grade it. Tap **Repeat** to hear the current side again.
 3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. Find your saved cards in **My Cards**. Tap **Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
 
-BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, touch keyboard, speech, and scheduling work on Jibo itself after installation. The skill displays plain-text cards and keeps a local collection without AnkiWeb sync. This release does not include desktop Anki’s card browser, media display, or add-ons.
+BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, touch keyboard, speech, and scheduling work on Jibo itself after installation. The skill reviews plain-text cards. It supports collection sync for decks, cards, schedules, and grades. Card media, AnkiWeb account creation, and desktop add-ons are outside this skill.
+
+## Sync decks and review progress
+
+1. Sync your other device with AnkiWeb first. On the Jibo deck screen, tap **AnkiWeb → Sign in**. Enter your AnkiWeb email and password using Jibo’s touchscreen. The password is masked and is sent directly to AnkiWeb over HTTPS. Jibo saves the session key, not the password.
+2. If prompted on first sync, choose **Download** and confirm to bring your existing AnkiWeb collection onto Jibo. Read the confirmation carefully if Anki asks you to choose a direction. **Upload** replaces the collection on AnkiWeb with this account’s copy on Jibo.
+3. Tap **AnkiWeb → Sync now** before and after studying to receive changes and send your reviews. Sync again on your other device. Offline review works between syncs.
+
+Jibo keeps the original offline collection and each AnkiWeb account’s collection in separate files. Signing out switches back to the offline collection. Signing back in to the same account opens its existing copy. Jibo preserves a backup before replacing an account’s on-device collection with a full download.
 
 ## How releases are built
 

@@ -6,9 +6,11 @@ const path = require('path');
 const jibo = require('jibo');
 const BeSkill = require('@be/be-framework').BeSkill;
 const buttons = ['previous', 'next', 'study', 'reveal', 'again', 'hard', 'good', 'easy',
-    'decks', 'repeat', 'add', 'retry', 'import'];
+    'decks', 'repeat', 'add', 'retry', 'import', 'account', 'sync', 'sign-in', 'sign-out',
+    'upload', 'download', 'confirm'];
 const alphabet = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const symbols = ['1234567890', '.,?!:;@#-_', "\'/&()+="];
+const moreSymbols = ['!$%^*_~`|', '[]{}<>:"?', '\\'];
 const functions = ['shift', 'symbols', 'space', 'backspace', 'done', 'cancel'];
 
 class AnkiReview extends BeSkill {
@@ -23,7 +25,13 @@ class AnkiReview extends BeSkill {
                 align: 'center', wordWrap: true, wordWrapWidth: 650
             }
         });
-        const positions = [430, 850, 640, 640, 355, 545, 735, 925, 470, 810, 545, 640, 735];
+        const positions = [
+            [430, 476], [850, 476], [640, 476], [640, 476],
+            [355, 476], [545, 476], [735, 476], [925, 476],
+            [470, 570], [810, 570], [420, 570], [640, 570],
+            [640, 570], [860, 570], [640, 476], [430, 476], [850, 476],
+            [450, 476], [830, 476], [640, 476]
+        ];
         const button = (id, x, y, texture) => ({
             type: 'Button', id: id, position: { x: x, y: y },
             assets: [{ id: id, type: 'texture', src: path.join(__dirname, 'assets', texture + '.png') }],
@@ -31,9 +39,9 @@ class AnkiReview extends BeSkill {
                 if (this.session === s && !s.busy && s.actions[id]) s.actions[id]();
             } } }
         });
-        const controls = buttons.map((id, i) => button(id, positions[i], i < 8 ? 476 : 570, id));
+        const controls = buttons.map((id, i) => button(id, positions[i][0], positions[i][1], id));
         s.keys = [];
-        [alphabet, symbols].forEach((rows, mode) => {
+        [alphabet, symbols, moreSymbols].forEach((rows, mode) => {
             rows.forEach((row, r) => {
                 row.split('').forEach((character, c) => {
                     const id = 'key-' + mode + '-' + r + '-' + c;
@@ -47,7 +55,9 @@ class AnkiReview extends BeSkill {
             viewConfig: { type: 'View', id: 'anki-review', category: 'gui', ignoreSwipeDown: true, transitionStageOnly: true },
             componentConfigs: [label('title', 150, 38, '#9bdcf8'), label('body', 305, 42, '#fff'), label('editor', 221, 32, '#fff')].concat(controls)
         });
-        s.view.addAction(views.ActionData.CALLBACK, { callback: () => this.exit({ noElementsOfSurprise: true }) },
+        s.view.addAction(views.ActionData.CALLBACK, { callback: () => {
+            if (!s.syncBusy) this.exit({ noElementsOfSurprise: true });
+        } },
             true, false, views.GESTURE.SWIPE_DOWN);
         this.render(s, 'Anki Review', 'Connecting…', {});
         views.changeView({ addView: s.view, transitionOpen: views.TRANSITION.IN, transitionClose: views.TRANSITION.OUT },
@@ -80,17 +90,20 @@ class AnkiReview extends BeSkill {
         }).catch(error => this.log.warn('Anki speech failed', error));
     }
 
-    run(s, action, params, done) {
+    run(s, action, params, done, failed) {
         s.busy = true;
         this.speak(s, '');
-        this.render(s, 'Anki Review', 'Working…', {});
+        s.syncBusy = ['login', 'sync', 'full_sync'].indexOf(action) !== -1;
+        this.render(s, s.syncBusy ? 'AnkiWeb' : 'Anki Review',
+            s.syncBusy ? 'Connecting and checking for changes…' : 'Working…', {});
         s.engine.request(action, params).then(result => {
             if (this.session !== s) return;
-            s.busy = false;
+            s.busy = s.syncBusy = false;
             done(result);
         }).catch(error => {
             if (this.session !== s) return;
-            s.busy = false;
+            s.busy = s.syncBusy = false;
+            if (failed && !s.engine.failure) { failed(error); return; }
             this.log.warn('Anki review request failed', error);
             this.render(s, 'Anki Review', 'Could not complete that action.', { retry: () => {
                 if (s.engine.failure) { s.engine.close(); s.engine = this.makeEngine(); }
@@ -110,12 +123,16 @@ class AnkiReview extends BeSkill {
 
     chooseDeck(s) {
         const deck = s.decks[s.selection];
+        const actions = {
+            add: () => this.addCard(s),
+            import: () => this.enterImport(s),
+            account: () => this.openAnkiWeb(s)
+        };
         if (!deck) {
-            this.render(s, 'Choose a deck', 'Add a card to get started.', { add: () => this.addCard(s), import: () => this.enterImport(s) });
+            this.render(s, 'Choose a deck', 'Add a card or sync with AnkiWeb.', actions);
             return;
         }
-        const actions = { study: () => this.nextCard(s, deck.id), add: () => this.addCard(s),
-            import: () => this.enterImport(s) };
+        actions.study = () => this.nextCard(s, deck.id);
         if (s.selection > 0) actions.previous = () => { s.selection--; this.chooseDeck(s); };
         if (s.selection + 1 < s.decks.length) actions.next = () => { s.selection++; this.chooseDeck(s); };
         this.render(s, 'Choose a deck', this.preview(deck.name), actions);
@@ -147,6 +164,82 @@ class AnkiReview extends BeSkill {
 
     makeEngine() {
         return new Engine(error => this.log.warn('On-device Anki', error));
+    }
+
+    openAnkiWeb(s) {
+        this.run(s, 'account', {}, email => {
+            const decks = () => this.loadDecks(s);
+            if (!email) {
+                this.render(s, 'AnkiWeb', 'Sign in to sync your decks and review progress.',
+                    { 'sign-in': () => this.enterLogin(s, ''), decks: decks });
+                return;
+            }
+            const actions = {
+                sync: () => this.syncAnkiWeb(s, email),
+                'sign-out': () => this.confirmSignOut(s, email),
+                decks: decks
+            };
+            this.render(s, 'AnkiWeb', this.preview(email), actions);
+        });
+    }
+
+    enterLogin(s, email) {
+        s.draft = { email: email, password: '', side: email ? 'password' : 'email', shift: false, mode: 0 };
+        this.editCard(s);
+    }
+
+    login(s, email, password) {
+        s.draft = null;
+        this.run(s, 'login', { email: email, password: password }, account => {
+            s.selection = 0;
+            this.syncAnkiWeb(s, account);
+        }, error => {
+            this.render(s, 'Sign-in failed', this.preview(error.message), {
+                retry: () => this.enterLogin(s, email), decks: () => this.loadDecks(s)
+            });
+        });
+    }
+
+    syncAnkiWeb(s, email) {
+        this.run(s, 'sync', {}, choice => {
+            if (!choice) { this.syncFinished(s); return; }
+            const actions = { decks: () => this.loadDecks(s) };
+            if (choice.download) actions.download = () => this.confirmFullSync(s, email, false);
+            if (choice.upload) actions.upload = () => this.confirmFullSync(s, email, true);
+            this.render(s, 'Choose sync direction', 'AnkiWeb needs a one-way sync.', actions);
+        }, error => this.syncFailed(s, email, error));
+    }
+
+    confirmFullSync(s, email, upload) {
+        const title = upload ? 'Upload to AnkiWeb?' : 'Download from AnkiWeb?';
+        const body = upload ? 'Replace the AnkiWeb collection with Jibo’s copy?'
+            : 'Replace this account’s collection on Jibo with the AnkiWeb copy?';
+        this.render(s, title, body, {
+            confirm: () => this.run(s, 'full_sync', { upload: upload },
+                () => this.syncFinished(s), error => this.syncFailed(s, email, error)),
+            decks: () => this.loadDecks(s)
+        });
+    }
+
+    syncFinished(s) {
+        s.selection = 0;
+        this.render(s, 'Sync complete', 'Decks and review progress are up to date.',
+            { decks: () => this.loadDecks(s) });
+    }
+
+    syncFailed(s, email, error) {
+        const actions = {
+            retry: () => this.syncAnkiWeb(s, email),
+            decks: () => this.loadDecks(s)
+        };
+        if (/sign.in again/i.test(error.message)) actions['sign-in'] = () => this.enterLogin(s, email);
+        this.render(s, 'Sync failed', this.preview(error.message), actions);
+    }
+
+    confirmSignOut(s, email) {
+        this.render(s, 'Sign out of AnkiWeb?', 'Sync first to send any recent reviews. Jibo keeps this account’s local copy.',
+            { confirm: () => this.run(s, 'logout', {}, () => { s.selection = 0; this.loadDecks(s); }),
+                sync: () => this.syncAnkiWeb(s, email), decks: () => this.openAnkiWeb(s) });
     }
 
     addCard(s) {
@@ -187,16 +280,28 @@ class AnkiReview extends BeSkill {
         const side = draft.side;
         const actions = {
             shift: () => { draft.shift = !draft.shift; this.editCard(s); },
-            symbols: () => { draft.mode = 1 - draft.mode; this.editCard(s); },
+            symbols: () => { draft.mode = (draft.mode + 1) % 3; this.editCard(s); },
             backspace: () => { draft[side] = draft[side].slice(0, -1); this.editCard(s); },
             space: () => this.addCharacter(s, ' '),
-            cancel: () => this.chooseDeck(s)
+            cancel: () => {
+                s.draft = null;
+                if (side === 'email' || side === 'password') this.openAnkiWeb(s);
+                else this.chooseDeck(s);
+            }
         };
         s.keys.filter(key => key.mode === draft.mode).forEach(key => {
             actions[key.id] = () => this.addCharacter(s, draft.shift ? key.character.toUpperCase() : key.character);
         });
-        if (draft[side].trim()) actions.done = () => {
-            if (side === 'url') {
+        const value = draft[side];
+        if (side === 'password' ? value.length : value.trim()) actions.done = () => {
+            if (side === 'password') {
+                this.login(s, draft.email, draft.password);
+            } else if (side === 'email') {
+                draft.side = 'password';
+                draft.shift = false;
+                draft.mode = 0;
+                this.editCard(s);
+            } else if (side === 'url') {
                 this.importDeck(s, draft.url.trim());
             } else if (side === 'front') {
                 draft.side = 'back';
@@ -213,9 +318,13 @@ class AnkiReview extends BeSkill {
                 });
             }
         };
-        this.render(s, side === 'url' ? 'Type the HTTPS deck link' : (side === 'front' ? 'Type the question' : 'Type the answer'), ' ', actions);
-        const value = draft[side];
-        const display = value.length > 104 ? '…' + value.slice(-103) : value;
+        const titles = {
+            url: 'Type the HTTPS deck link', front: 'Type the question', back: 'Type the answer',
+            email: 'AnkiWeb email', password: 'AnkiWeb password'
+        };
+        this.render(s, titles[side], ' ', actions);
+        const visible = side === 'password' ? '•'.repeat(value.length) : value;
+        const display = visible.length > 104 ? '…' + visible.slice(-103) : visible;
         s.view.getComponentById('editor').text = display + '│' + (draft.shift && !draft.mode ? '   ⇧' : '');
     }
 

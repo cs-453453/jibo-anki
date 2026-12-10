@@ -36,7 +36,7 @@ def build_and_publish(release, existing, folder):
     if not re.fullmatch(r"v?[0-9][0-9A-Za-z.]{0,63}(?:-[0-9A-Za-z.]+)?", tag):
         raise ValueError(f"Unsupported upstream version format: {tag!r}")
     commit = api(f"repos/{UPSTREAM}/commits/{tag}")["sha"]
-    target = f"jibo-anki-{tag}"
+    target = f"jibo-anki-sync-{tag}"
     src = folder / "upstream"
     run("git", "clone", "--depth=1", "--branch", tag, f"https://github.com/{UPSTREAM}.git", src)
     actual = subprocess.check_output(["git", "-C", src, "rev-parse", "HEAD"], text=True, env=BUILD_ENV).strip()
@@ -62,14 +62,14 @@ def build_and_publish(release, existing, folder):
         "-C", folder, "upstream", "upstream.json",
         "-C", ROOT, "native", "tools", "README.md", "LICENSE",
         "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "icon.png", "assets",
-        "package-skill.py", "smoke.py", "release-sync.py")
+        "package-skill.py", "smoke.py", "sync-smoke.py", "release-sync.py")
     prerelease = ["--prerelease"] if release["prerelease"] else []
-    notes = ("Standalone BEam skill. Upload jibo-anki.zip in BEacon, then open Anki Review on Jibo. "
-             "The scheduler, cards and ratings run and stay on the robot.\n\n"
+    notes = ("Standalone BEam skill with AnkiWeb sync. Upload jibo-anki.zip in BEacon, then open Anki Review on Jibo. "
+             "The scheduler runs on the robot. Sign in on Jibo to sync decks and review progress.\n\n"
              f"Upstream: {release['html_url']}\n\nSource commit: {commit}")
     if not existing:
         gh("release", "create", target, "--draft", "--target", os.environ["GITHUB_SHA"],
-           "--title", f"Anki {tag} for Jibo (standalone)", "--notes", notes, *prerelease)
+           "--title", f"Anki {tag} for Jibo (AnkiWeb sync)", "--notes", notes, *prerelease)
     gh("release", "upload", target, str(skill), str(source), "--clobber")
     gh("release", "edit", target, "--draft=false", *prerelease)
     print(f"Published {target}", flush=True)
@@ -89,7 +89,7 @@ def main():
     local = {release["tag_name"]: release for release in releases(os.environ["GITHUB_REPOSITORY"])}
     failed = []
     for release in sorted(candidates, key=lambda item: item["published_at"]):
-        existing = local.get("jibo-anki-" + release["tag_name"])
+        existing = local.get("jibo-anki-sync-" + release["tag_name"])
         if existing and not existing["draft"]:
             continue
         try:
