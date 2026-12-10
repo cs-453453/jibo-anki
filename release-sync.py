@@ -11,6 +11,7 @@ UPSTREAM = "ankitects/anki"
 START = "2026-12-10T00:00:00Z"
 ROOT = Path(__file__).resolve().parent
 TARGET = "armv7-unknown-linux-musleabihf"
+SKILL_VERSION = json.loads((ROOT / "manifest.json").read_text())["version"]
 BUILD_ENV = {key: value for key, value in os.environ.items() if key != "GH_TOKEN"}
 
 
@@ -36,7 +37,7 @@ def build_and_publish(release, existing, folder):
     if not re.fullmatch(r"v?[0-9][0-9A-Za-z.]{0,63}(?:-[0-9A-Za-z.]+)?", tag):
         raise ValueError(f"Unsupported upstream version format: {tag!r}")
     commit = api(f"repos/{UPSTREAM}/commits/{tag}")["sha"]
-    target = f"jibo-anki-sync-{tag}"
+    target = f"jibo-anki-{SKILL_VERSION}-anki-{tag}"
     src = folder / "upstream"
     run("git", "clone", "--depth=1", "--branch", tag, f"https://github.com/{UPSTREAM}.git", src)
     actual = subprocess.check_output(["git", "-C", src, "rev-parse", "HEAD"], text=True, env=BUILD_ENV).strip()
@@ -89,7 +90,7 @@ def main():
     local = {release["tag_name"]: release for release in releases(os.environ["GITHUB_REPOSITORY"])}
     failed = []
     for release in sorted(candidates, key=lambda item: item["published_at"]):
-        existing = local.get("jibo-anki-sync-" + release["tag_name"])
+        existing = local.get(f"jibo-anki-{SKILL_VERSION}-anki-{release['tag_name']}")
         if existing and not existing["draft"]:
             continue
         try:

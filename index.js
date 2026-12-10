@@ -1,7 +1,5 @@
 'use strict';
 
-const Engine = require('./engine');
-const download = require('./download');
 const path = require('path');
 const jibo = require('jibo');
 const BeSkill = require('@be/be-framework').BeSkill;
@@ -15,6 +13,27 @@ const functions = ['shift', 'symbols', 'space', 'backspace', 'done', 'cancel'];
 
 class AnkiReview extends BeSkill {
     open() {
+        try { this.openReview(); }
+        catch (error) { this.showStartupError(error); }
+    }
+
+    showStartupError(error) {
+        this.log.warn('Anki Review startup failed', error);
+        const views = jibo.face.views;
+        const view = views.createView('View', {
+            viewConfig: { type: 'View', id: 'anki-startup-error', category: 'gui' },
+            componentConfigs: [{
+                type: 'Label', id: 'error', text: 'Anki could not start\n' + String(error.message || error).slice(0, 170),
+                position: { x: 640, y: 360 }, targetAnchor: { x: 0.5, y: 0.5 },
+                style: { fontSize: 31, fill: '#fff', align: 'center', wordWrap: true, wordWrapWidth: 650 }
+            }]
+        });
+        view.addAction(views.ActionData.CALLBACK, { callback: () => this.exit({ noElementsOfSurprise: true }) },
+            true, false, views.GESTURE.SWIPE_DOWN);
+        views.changeView({ addView: view, transitionOpen: views.TRANSITION.IN });
+    }
+
+    openReview() {
         if (this.session) return;
         const s = this.session = { busy: true, decks: [], selection: 0, actions: {} };
         const views = jibo.face.views;
@@ -26,43 +45,51 @@ class AnkiReview extends BeSkill {
             }
         });
         const positions = [
-            [430, 476], [850, 476], [640, 476], [640, 476],
-            [355, 476], [545, 476], [735, 476], [925, 476],
-            [470, 570], [810, 570], [420, 570], [640, 570],
-            [640, 570], [860, 570], [640, 476], [430, 476], [850, 476],
-            [450, 476], [830, 476], [640, 476]
+            [360, 453], [920, 453], [640, 453], [640, 453],
+            [330, 453], [536, 453], [744, 453], [950, 453],
+            [464, 570], [816, 570], [413, 570], [640, 570],
+            [640, 570], [867, 570], [640, 453], [400, 453], [880, 453],
+            [400, 453], [880, 453], [640, 453]
         ];
-        const button = (id, x, y, texture) => ({
-            type: 'Button', id: id, position: { x: x, y: y },
-            assets: [{ id: id, type: 'texture', src: path.join(__dirname, 'assets', texture + '.png') }],
+        const button = (id, x, y, width, height) => ({
+            type: 'Button', id: id, position: { x: x - width / 2, y: y - height / 2 },
+            assets: [{ id: id, type: 'texture', src: path.join(__dirname, 'assets', id + '.png') }],
             action: { type: views.ActionData.CALLBACK, data: { callback: () => {
-                if (this.session === s && !s.busy && s.actions[id]) s.actions[id]();
+                if (this.session !== s || s.busy || !s.actions[id]) return;
+                const now = Date.now();
+                if (s.lastTap && now - s.lastTap.at < 160 &&
+                    (s.lastTap.id === id || s.lastTap.actions !== s.actions)) return;
+                s.lastTap = { at: now, id: id, actions: s.actions };
+                s.actions[id]();
             } } }
         });
-        const controls = buttons.map((id, i) => button(id, positions[i][0], positions[i][1], id));
+        const controls = buttons.map((id, i) => button(id, positions[i][0], positions[i][1], 192, 90));
         s.keys = [];
         [alphabet, symbols, moreSymbols].forEach((rows, mode) => {
             rows.forEach((row, r) => {
                 row.split('').forEach((character, c) => {
                     const id = 'key-' + mode + '-' + r + '-' + c;
                     s.keys.push({ id: id, character: character, mode: mode });
-                    controls.push(button(id, 640 + (c - (row.length - 1) / 2) * 66, 310 + r * 69, id));
+                    controls.push(button(id, 640 + (c - (row.length - 1) / 2) * 92, 300 + r * 95, 84, 85));
                 });
             });
         });
-        functions.forEach((id, i) => controls.push(button(id, 640 + (i - 2.5) * 108, 530, id)));
+        functions.forEach((id, i) => controls.push(button(id, 640 + (i - 2.5) * 139, 600, 130, 85)));
         s.view = views.createView('View', {
             viewConfig: { type: 'View', id: 'anki-review', category: 'gui', ignoreSwipeDown: true, transitionStageOnly: true },
-            componentConfigs: [label('title', 150, 38, '#9bdcf8'), label('body', 305, 42, '#fff'), label('editor', 221, 32, '#fff')].concat(controls)
+            componentConfigs: [label('title', 126, 42, '#9bdcf8'), label('body', 277, 44, '#fff'), label('editor', 204, 36, '#fff')].concat(controls)
         });
         s.view.addAction(views.ActionData.CALLBACK, { callback: () => {
             if (!s.syncBusy) this.exit({ noElementsOfSurprise: true });
         } },
             true, false, views.GESTURE.SWIPE_DOWN);
-        this.render(s, 'Anki Review', 'Connecting…', {});
         views.changeView({ addView: s.view, transitionOpen: views.TRANSITION.IN, transitionClose: views.TRANSITION.OUT },
             () => {
-                if (this.session === s) { s.engine = this.makeEngine(); this.loadDecks(s); }
+                if (this.session !== s) return;
+                try {
+                    s.engine = this.makeEngine();
+                    this.loadDecks(s);
+                } catch (error) { this.showStartupError(error); }
             },
             error => { this.log.warn('Opening Anki Review failed', error); this.exit({ noElementsOfSurprise: true }); });
     }
@@ -74,7 +101,7 @@ class AnkiReview extends BeSkill {
         s.view.getComponentById('editor').text = ' ';
         buttons.concat(functions, s.keys.map(key => key.id)).forEach(id => {
             const button = s.view.getComponentById(id);
-            button.display.visible = Boolean(actions[id]);
+            if (button.display) button.display.visible = Boolean(actions[id]);
             button.lockInput(!actions[id]);
         });
     }
@@ -105,7 +132,7 @@ class AnkiReview extends BeSkill {
             s.busy = s.syncBusy = false;
             if (failed && !s.engine.failure) { failed(error); return; }
             this.log.warn('Anki review request failed', error);
-            this.render(s, 'Anki Review', 'Could not complete that action.', { retry: () => {
+            this.render(s, 'Anki Review', this.preview(error.message || 'Could not complete that action.'), { retry: () => {
                 if (s.engine.failure) { s.engine.close(); s.engine = this.makeEngine(); }
                 this.loadDecks(s);
             } });
@@ -163,6 +190,7 @@ class AnkiReview extends BeSkill {
     }
 
     makeEngine() {
+        const Engine = require('./engine');
         return new Engine(error => this.log.warn('On-device Anki', error));
     }
 
@@ -255,7 +283,8 @@ class AnkiReview extends BeSkill {
     importDeck(s, address) {
         s.busy = true;
         this.render(s, 'Import deck', 'Downloading and opening deck…', {});
-        const task = s.download = download(address, Engine.dataDirectory);
+        const download = require('./download');
+        const task = s.download = download(address, require('./engine').dataDirectory);
         task.promise.then(file => {
             if (this.session === s) return s.engine.request('import', { path: file });
         }).then(() => {
@@ -324,7 +353,7 @@ class AnkiReview extends BeSkill {
         };
         this.render(s, titles[side], ' ', actions);
         const visible = side === 'password' ? '•'.repeat(value.length) : value;
-        const display = visible.length > 104 ? '…' + visible.slice(-103) : visible;
+        const display = visible.length > 74 ? '…' + visible.slice(-73) : visible;
         s.view.getComponentById('editor').text = display + '│' + (draft.shift && !draft.mode ? '   ⇧' : '');
     }
 
