@@ -79,13 +79,13 @@ def main():
                     assert send("account") == EMAIL
                     assert send("sync") is None
                     assert send("next", deck=deck["id"]) is None
-                    database = next(a.glob("ankiweb-*.anki2"))
-                    with sqlite3.connect(database) as connection:
-                        assert connection.execute("select count(*) from revlog").fetchone() == (1,)
                     assert send("logout") is None
                     assert send("account") is None
                     assert any(d["name"] == "Getting Started" for d in send("decks"))
                     assert not session.exists()
+                database = next(a.glob("ankiweb-*.anki2"))
+                with sqlite3.connect(database) as connection:
+                    assert connection.execute("select count(*) from revlog").fetchone() == (1,)
             finally:
                 server.terminate()
                 server.wait(timeout=10)
