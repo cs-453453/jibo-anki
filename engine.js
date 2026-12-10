@@ -8,10 +8,13 @@ const spawn = require('child_process').spawn;
 const data = '/opt/jibo/Knowledge/anki-review';
 
 function prepare() {
-    const build = require('./upstream.json').commit;
+    const metadata = require('./upstream.json');
+    const build = metadata.commit;
     if (!/^[a-f0-9]{40}$/.test(build)) throw new Error('Invalid Anki build metadata');
+    const revision = metadata.skill_commit || require('./package.json').version;
+    if (!/^[a-zA-Z0-9.-]+$/.test(revision)) throw new Error('Invalid skill build metadata');
     try { fs.mkdirSync(data, 448); } catch (error) { if (error.code !== 'EEXIST') throw error; }
-    const dest = path.join(data, 'anki-core-' + build);
+    const dest = path.join(data, 'anki-core-' + build + '-' + revision);
     return new Promise((resolve, reject) => {
         fs.access(dest, (fs.constants || fs).X_OK, error => {
             if (!error) { resolve(dest); return; }

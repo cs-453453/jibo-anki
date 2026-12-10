@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: anki-release-sync
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   release:

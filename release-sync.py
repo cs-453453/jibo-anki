@@ -53,7 +53,7 @@ def build_and_publish(release, existing, folder):
     run(sys.executable, ROOT / "smoke.py", core, *import_test)
 
     metadata = folder / "upstream.json"
-    metadata.write_text(json.dumps({"tag": tag, "commit": commit, "release_url": release["html_url"]}))
+    metadata.write_text(json.dumps({"tag": tag, "commit": commit, "skill_commit": os.environ["GITHUB_SHA"], "release_url": release["html_url"]}))
     skill = folder / "jibo-anki.zip"
     run(sys.executable, ROOT / "package-skill.py", skill, "--core", core, "--upstream", metadata)
     source = folder / "jibo-anki-corresponding-source.tar.xz"
