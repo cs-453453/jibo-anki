@@ -1,10 +1,11 @@
 {
   "name": "Anki Review",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "supported": "3.2.0",
   "type": "skill",
   "permissions": [
-    "run-programs"
+    "run-programs",
+    "background"
   ],
   "buttonColor": "#2C82A3 #163D62"
 }

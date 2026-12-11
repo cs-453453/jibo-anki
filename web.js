@@ -83,7 +83,7 @@ function importDeck(request, directory, run) {
     });
 }
 
-function open(run, directory, onError) {
+function open(run, directory, onError, onVisit) {
     const interfaces = os.networkInterfaces();
     const address = [].concat(...Object.keys(interfaces).map(name => interfaces[name])).find(item =>
         item.family === 'IPv4' && !item.internal);
@@ -111,6 +111,9 @@ function open(run, directory, onError) {
         }
         if (request.method === 'GET' && (request.url === '/' || request.url === '/web-client.js')) {
             const page = request.url === '/';
+            if (page && onVisit) {
+                try { onVisit(); } catch (error) { onError(error); }
+            }
             fs.readFile(path.join(__dirname, page ? 'web.html' : 'web-client.js'), (error, body) => {
                 if (error) json(500, { error: 'Could not load the deck manager.' });
                 else send(200, page ? 'text/html; charset=utf-8' : 'application/javascript; charset=utf-8', body);

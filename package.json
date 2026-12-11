@@ -1,6 +1,6 @@
 {
   "name": "@be/anki-review",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Review Anki cards on Jibo.",
   "main": "index.js",
   "config": {
@@ -10,7 +10,8 @@
     "main": "index.html",
     "type": "asset-pack",
     "display-name": "Anki review",
-    "prompt": "Anki Review"
+    "prompt": "Anki Review",
+    "background": "background.js"
   },
   "engines": {
     "node": ">=6.0"

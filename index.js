@@ -12,8 +12,8 @@ const moreSymbols = ['!$%^*_~`|', '[]{}<>:"?', '\\'];
 const functions = ['shift', 'symbols', 'space', 'backspace', 'done', 'cancel'];
 
 class AnkiReview extends BeSkill {
-    open() {
-        try { this.openReview(); }
+    open(result) {
+        try { this.openReview(result); }
         catch (error) { this.showStartupError(error); }
     }
 
@@ -33,7 +33,7 @@ class AnkiReview extends BeSkill {
         views.changeView({ addView: view, transitionOpen: views.TRANSITION.IN });
     }
 
-    openReview() {
+    openReview(result) {
         if (this.session) return;
         const s = this.session = { busy: true, decks: [], selection: 0, actions: {} };
         const views = jibo.face.views;
@@ -98,7 +98,17 @@ class AnkiReview extends BeSkill {
                     const CardMedia = require('./media');
                     s.media = new CardMedia(s.view, this.log);
                     s.engine = this.makeEngine();
-                    this.loadDecks(s);
+                    s.background = require('./background').current();
+                    if (s.background) s.background.onPairing(() => {
+                        if (this.session !== s || s.busy || !s.onDeckList) return false;
+                        this.openDeckWeb(s, s.decks[s.selection]);
+                        return true;
+                    });
+                    if (result && result.nlu && result.nlu.intent === 'background' &&
+                        result.nlu.entities && result.nlu.entities.deckWeb) {
+                        s.busy = false;
+                        this.openDeckWeb(s);
+                    } else this.loadDecks(s);
                 } catch (error) { this.showStartupError(error); }
             },
             error => { this.log.warn('Opening Anki Review failed', error); this.exit({ noElementsOfSurprise: true }); });
@@ -106,6 +116,7 @@ class AnkiReview extends BeSkill {
 
     render(s, title, body, actions) {
         if (s.media) s.media.clear();
+        s.onDeckList = title === 'Choose a deck';
         s.actions = actions;
         this.mediaStatus(s, ' ');
         const bodyLabel = s.view.getComponentById('body');
@@ -313,30 +324,27 @@ class AnkiReview extends BeSkill {
     }
 
     openDeckWeb(s, deck) {
-        const start = require('./web');
-        const web = s.web = start((action, params) => s.engine.request(action, params),
-            require('./engine').dataDirectory, error => this.log.warn('Deck web request failed', error));
+        const service = s.background;
+        const back = () => {
+            if (service) service.pairing(false);
+            this.loadDecks(s, deck && deck.id);
+        };
+        if (!service) {
+            this.render(s, 'Deck web', 'Allow Background for Anki Review in BEacon.', { back: back });
+            return;
+        }
+        const web = service.web;
+        service.pairing(true);
         this.render(s, 'Deck web', 'Starting the deck manager…', {});
         web.ready.then(() => {
-            if (this.session !== s || s.web !== web) return;
-            this.render(s, 'Deck web', web.url + '\nCode: ' + web.code, {
-                back: () => {
-                    this.render(s, 'Deck web', 'Closing the deck manager…', {});
-                    web.close().then(() => {
-                        if (this.session !== s || s.web !== web) return;
-                        s.web = null;
-                        s.undoDeck = null;
-                        this.loadDecks(s, deck && deck.id);
-                    });
-                }
-            });
-            this.details(s, 'Open this address on the same Wi-Fi.');
+            if (this.session !== s) return;
+            this.render(s, 'Deck web', web.url + '\nCode: ' + web.code, { back: back });
+            this.details(s, 'Deck web stays available after you leave.');
         }).catch(error => {
-            if (this.session !== s || s.web !== web) return;
-            s.web = null;
-            web.close();
+            if (this.session !== s) return;
+            service.pairing(false);
             this.log.warn('Deck web could not start', error);
-            this.render(s, 'Deck web', 'Could not open port 6724.', { back: () => this.deckTools(s, deck) });
+            this.render(s, 'Deck web', 'Could not open port 6724.', { back: back });
         });
     }
 
@@ -429,6 +437,8 @@ class AnkiReview extends BeSkill {
 
     makeEngine() {
         const Engine = require('./engine');
+        const service = require('./background').current();
+        if (service) return { request: service.request, close: () => Promise.resolve() };
         return new Engine(error => this.log.warn('On-device Anki', error));
     }
 
@@ -533,10 +543,14 @@ class AnkiReview extends BeSkill {
     close(done) {
         const s = this.session;
         this.session = null;
+        if (s && s.background) {
+            s.background.pairing(false);
+            s.background.onPairing(null);
+        }
         if (s && s.download) s.download.cancel();
         if (s && s.media) s.media.clear();
         Promise.all([
-            s && Promise.resolve(s.web && s.web.close()).then(() => s.engine && s.engine.close()),
+            s && s.engine && s.engine.close(),
             Promise.resolve(s && s.stop).catch(() => {}).then(() => jibo.embodied.speech.stop()).catch(() => {})
         ]).catch(error => this.log.warn('Closing Anki Review failed', error))
             .then(() => jibo.face.views.viewStackCleanup()).then(() => done(), done);

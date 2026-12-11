@@ -35,6 +35,7 @@ jobs:
           node --check engine.js
           node --check download.js
           node --check media.js
+          node --check background.js
           node --check web.js
           node --check web-client.js
           node - <<'JS'
