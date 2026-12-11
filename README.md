@@ -41,3 +41,5 @@ MathJax is distributed under the Apache 2.0 license included in `vendor/mathjax/
 esbuild tools/mathjax-entry.js --bundle --platform=node --target=node6 --minify \
   --legal-comments=inline --outfile=vendor/mathjax/render.js
 ```
+## THIS HAS BEEN MADE BY CODEX BUT TESTED BY THE REPO OWNER
+
