@@ -35,6 +35,8 @@ jobs:
           node --check engine.js
           node --check download.js
           node --check media.js
+          node --check web.js
+          node --check web-client.js
           node - <<'JS'
           const render = require('./vendor/mathjax/render.js');
           const svg = render(String.raw`\frac{1}{2}+\frac{1}{2}=1`);

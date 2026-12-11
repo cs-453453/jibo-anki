@@ -72,7 +72,7 @@ def build_and_publish(release, existing, folder, latest):
         "--exclude=upstream/target", "--exclude=upstream/jibo-port",
         "-C", folder, "upstream", "upstream.json",
         "-C", ROOT, "native", "tools", "README.md", "LICENSE",
-        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "media.js", "icon.png", "banner.png", "assets", "vendor", "tests",
+        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "media.js", "web.js", "web.html", "web-client.js", "icon.png", "banner.png", "assets", "vendor", "tests",
         "package-skill.py", "smoke.py", "release-sync.py", ".github/workflows/anki-releases.yml")
     prerelease = ["--prerelease"] if release["prerelease"] else []
     notes = (

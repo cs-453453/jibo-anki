@@ -20,6 +20,7 @@ args.output.parent.mkdir(parents=True, exist_ok=True)
 with ZipFile(args.output, "w", ZIP_DEFLATED) as archive:
     for name in ("manifest.json", "icon.png", "README.md", "LICENSE", "package.json",
                  "index.html", "index.js", "engine.js", "download.js", "media.js",
+                 "web.js", "web.html", "web-client.js",
                  "vendor/mathjax/render.js", "vendor/mathjax/LICENSE"):
         archive.write(ROOT / name, name)
     for asset in sorted((ROOT / "assets").glob("*.png")):

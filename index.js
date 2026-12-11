@@ -5,7 +5,7 @@ const jibo = require('jibo');
 const BeSkill = require('@be/be-framework').BeSkill;
 const buttons = ['previous', 'next', 'study', 'reveal', 'again', 'hard', 'good', 'easy',
     'decks', 'repeat', 'add', 'retry', 'import', 'confirm', 'tools', 'undo', 'bury', 'suspend', 'flag', 'clear-flag',
-    'browse', 'search', 'stats', 'new-deck', 'rename', 'back', 'edit', 'restore', 'import-deck', 'practice', 'audio', 'next-media'];
+    'browse', 'search', 'stats', 'new-deck', 'rename', 'back', 'edit', 'restore', 'import-deck', 'practice', 'audio', 'next-media', 'deck-web'];
 const alphabet = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const symbols = ['1234567890', '.,?!:;@#-_', "\'/&()+="];
 const moreSymbols = ['!$%^*_~`|', '[]{}<>:"?', '\\'];
@@ -51,7 +51,7 @@ class AnkiReview extends BeSkill {
             [640, 570], [640, 453],
             [640, 570], [326, 453], [536, 453], [744, 453], [950, 453], [640, 570],
             [330, 453], [537, 453], [743, 453], [950, 453], [640, 570], [400, 570],
-            [330, 453], [570, 453], [880, 570], [810, 453], [640, 665], [880, 665]
+            [330, 453], [570, 453], [880, 570], [810, 453], [640, 665], [880, 665], [640, 570]
         ];
         const button = (id, x, y, width, height) => ({
             type: 'Button', id: id, position: { x: x - width / 2, y: y - height / 2 },
@@ -300,6 +300,7 @@ class AnkiReview extends BeSkill {
         const actions = {
             'new-deck': () => this.editInput(s, 'new_deck', '', deck),
             'import-deck': () => this.enterImport(s),
+            'deck-web': () => this.openDeckWeb(s, deck),
             back: () => this.chooseDeck(s)
         };
         if (deck) {
@@ -309,6 +310,34 @@ class AnkiReview extends BeSkill {
             actions.rename = () => this.editInput(s, 'rename_deck', deck.name, deck);
         }
         this.render(s, 'Deck tools', deck ? this.preview(deck.name) : 'Create or import a deck.', actions);
+    }
+
+    openDeckWeb(s, deck) {
+        const start = require('./web');
+        const web = s.web = start((action, params) => s.engine.request(action, params),
+            require('./engine').dataDirectory, error => this.log.warn('Deck web request failed', error));
+        this.render(s, 'Deck web', 'Starting the deck manager…', {});
+        web.ready.then(() => {
+            if (this.session !== s || s.web !== web) return;
+            this.render(s, 'Deck web', web.url + '\nCode: ' + web.code, {
+                back: () => {
+                    this.render(s, 'Deck web', 'Closing the deck manager…', {});
+                    web.close().then(() => {
+                        if (this.session !== s || s.web !== web) return;
+                        s.web = null;
+                        s.undoDeck = null;
+                        this.loadDecks(s, deck && deck.id);
+                    });
+                }
+            });
+            this.details(s, 'Open this address on the same Wi-Fi.');
+        }).catch(error => {
+            if (this.session !== s || s.web !== web) return;
+            s.web = null;
+            web.close();
+            this.log.warn('Deck web could not start', error);
+            this.render(s, 'Deck web', 'Could not open port 6724.', { back: () => this.deckTools(s, deck) });
+        });
     }
 
     deckStats(s, deck) {
@@ -507,7 +536,7 @@ class AnkiReview extends BeSkill {
         if (s && s.download) s.download.cancel();
         if (s && s.media) s.media.clear();
         Promise.all([
-            s && s.engine && s.engine.close(),
+            s && Promise.resolve(s.web && s.web.close()).then(() => s.engine && s.engine.close()),
             Promise.resolve(s && s.stop).catch(() => {}).then(() => jibo.embodied.speech.stop()).catch(() => {})
         ]).catch(error => this.log.warn('Closing Anki Review failed', error))
             .then(() => jibo.face.views.viewStackCleanup()).then(() => done(), done);

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anki Review · Deck manager</title>
+<style>
+    :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#101c2b;color:#edf7ff}
+    *{box-sizing:border-box} body{margin:0} main{max-width:58rem;margin:auto;padding:2.5rem 1rem}
+    h1{font-size:clamp(2rem,6vw,3.25rem);margin:0 0 .4rem} h2{margin:0 0 .8rem;font-size:1.3rem}
+    p{margin:.3rem 0 1rem;color:#bad0e0} section,form{background:#17293c;border:1px solid #31516a;border-radius:1rem;padding:1.1rem}
+    section[hidden],form[hidden],div[hidden]{display:none} section+section{margin-top:1rem}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem;margin-top:1rem}
+    label{display:block;margin:.65rem 0 .35rem} input,textarea,button{font:inherit;border-radius:.55rem}
+    input,textarea{width:100%;padding:.65rem;background:#101f30;color:inherit;border:1px solid #52728a}
+    textarea{resize:vertical;min-height:4.8rem} button{padding:.6rem .9rem;background:#a2def4;color:#0d2737;border:0;font-weight:650;cursor:pointer;margin-top:.75rem}
+    button:disabled{opacity:.5;cursor:wait} .secondary{background:#2a4b64;color:#eff9ff}
+    ul{list-style:none;padding:0;margin:0} li{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 0;border-top:1px solid #31516a}
+    li button{margin:0} small{display:block;color:#bad0e0;margin-top:.25rem} strong{overflow-wrap:anywhere}
+    #status{min-height:1.5em;margin:1rem 0;color:#a2def4} #status[data-error]{color:#ffb7ad}
+    :focus-visible{outline:3px solid #a2def4;outline-offset:3px}
+</style>
+<main>
+    <h1>Anki Review</h1>
+    <p>Manage the decks stored on your Jibo.</p>
+    <div id="status" role="status" aria-live="polite"></div>
+    <form id="connect">
+        <h2>Connect to Jibo</h2>
+        <label for="code">Code shown on Jibo</label>
+        <input id="code" type="text" maxlength="12" minlength="12" pattern="[0-9a-fA-F]{12}" autocomplete="off" required>
+        <button>Connect</button>
+    </form>
+    <div id="manager" hidden>
+        <section>
+            <h2>Your decks</h2>
+            <ul id="decks"></ul>
+            <button class="secondary" id="refresh" type="button">Refresh decks</button>
+        </section>
+        <div class="grid">
+            <form id="create">
+                <h2>New deck</h2>
+                <label for="new-name">Deck name</label>
+                <input id="new-name" maxlength="100" required>
+                <button>Create deck</button>
+            </form>
+            <form id="import">
+                <h2>Import a deck</h2>
+                <label for="file">Anki package (.apkg, up to 32 MB)</label>
+                <input id="file" type="file" accept=".apkg" required>
+                <button>Import package</button>
+            </form>
+        </div>
+        <section id="edit" hidden style="margin-top:1rem">
+            <h2 id="edit-title"></h2>
+            <div class="grid">
+                <form id="rename">
+                    <h2>Rename deck</h2>
+                    <label for="name">New name</label>
+                    <input id="name" maxlength="100" required>
+                    <button>Save name</button>
+                </form>
+                <form id="add">
+                    <h2>Add a card</h2>
+                    <label for="front">Question</label>
+                    <textarea id="front" maxlength="500" required></textarea>
+                    <label for="back">Answer</label>
+                    <textarea id="back" maxlength="500" required></textarea>
+                    <button>Save card</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</main>
+<script src="/web-client.js" defer></script>
+</html>

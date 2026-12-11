@@ -21,6 +21,12 @@ The Jibo interface is based on the study workflows described in the [AnkiMobile 
 
 Decks and review progress stay in Jibo’s local collection. To bring over a deck, import an `.apkg` as described above. The skill has no AnkiWeb sign-in or sync.
 
+## Manage decks from a browser
+
+On Jibo, open **Anki Review → Tools → Deck web**. On a device connected to the same network, open the address shown on Jibo (port **6724**) and enter the code displayed on his screen. The deck manager lists due counts, creates and renames decks, adds Basic cards, and uploads local `.apkg` files up to 32 MB. Changes go directly into the collection on Jibo.
+
+Tap **Back** or leave Anki Review to close the server and invalidate the code. Use the deck manager on a trusted local network. Its connection uses HTTP.
+
 ## How releases are built
 
 GitHub Actions checks every hour for new stable releases and prereleases from [ankitects/anki](https://github.com/ankitects/anki). It cross-compiles a statically linked ARMv7 executable from the upstream tag and verifies card creation, grading, and persistence in an emulated Cortex-A9 before publishing. Use the workflow’s optional tag input to backfill an older release.
