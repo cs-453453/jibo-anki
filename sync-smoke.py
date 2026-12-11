@@ -58,6 +58,9 @@ def main():
                     assert send("login", email=EMAIL, password=PASSWORD) == EMAIL
                     assert send("decks") == []
                     assert send("add", front="Shared question", back="Shared answer")
+                    fixture = Path(__file__).resolve().parent / "tests/media.apkg"
+                    if fixture.is_file():
+                        assert send("import", path=str(fixture))
                     choice = send("sync")
                     assert choice and choice["upload"]
                     assert send("full_sync", upload=True) is None
@@ -69,9 +72,16 @@ def main():
                     assert send("login", email=EMAIL, password=PASSWORD) == EMAIL
                     assert send("sync") == {"upload": False, "download": True}
                     assert send("full_sync", upload=False) is None
-                    deck = next(d for d in send("decks") if d["name"] == "My Cards")
+                    decks = send("decks")
+                    if fixture.is_file():
+                        media_deck = next(d for d in decks if d["name"] == "Media verification")
+                        media = send("next", deck=media_deck["id"])
+                        directory = Path(media["media_dir"])
+                        assert (directory / "jibo-media-test.png").read_bytes().startswith(b"\x89PNG")
+                        assert (directory / "jibo-media-test.wav").read_bytes().startswith(b"RIFF")
+                    deck = next(d for d in decks if d["name"] == "My Cards")
                     assert send("next", deck=deck["id"])["front"] == "Shared question"
-                    assert send("reveal") == "Shared answer"
+                    assert send("reveal")["text"] == "Shared answer"
                     assert send("grade", ease=4)
                     assert send("sync") is None
 

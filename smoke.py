@@ -57,11 +57,11 @@ def main():
             assert send("undo")
             card = send("next", deck=deck)
             assert card["front"] == "Capital of France?" and len(card["intervals"]) == 4
-            assert send("reveal") == "Paris, France"
+            assert send("reveal")["text"] == "Paris, France"
             assert send("grade", ease=4)
             assert send("undo")
             assert send("next", deck=deck)["front"] == "Capital of France?"
-            assert send("reveal") == "Paris, France"
+            assert send("reveal")["text"] == "Paris, France"
             assert send("grade", ease=4)
             stats = send("stats", deck=deck)
             assert stats["today"] == 1 and len(stats["history"]) == 7
@@ -75,6 +75,19 @@ def main():
             if args.import_fixture:
                 assert send("import", path=str(args.import_fixture.resolve()))
                 assert len(send("decks")) > 2
+            media = Path(__file__).resolve().parent / "tests/media.apkg"
+            if media.is_file():
+                assert send("import", path=str(media))
+                media_deck = next(deck["id"] for deck in send("decks") if deck["name"] == "Media verification")
+                card = send("next", deck=media_deck)
+                assert card["content"]["visuals"] == [{"kind": "image", "file": "jibo-media-test.png"}]
+                assert card["content"]["audio"] == ["jibo-media-test.wav"]
+                directory = Path(card["media_dir"])
+                assert (directory / "jibo-media-test.png").read_bytes().startswith(b"\x89PNG")
+                assert (directory / "jibo-media-test.wav").read_bytes().startswith(b"RIFF")
+                assert send("reveal")["visuals"] == [
+                    {"kind": "math", "tex": r"\frac{1}{2}+\frac{1}{2}=1"}
+                ]
         with sqlite3.connect(db) as connection:
             assert connection.execute("select count(*) from revlog").fetchone() == (1,)
     print("ARMv7 Anki passed card creation, review, grading and restart checks.")

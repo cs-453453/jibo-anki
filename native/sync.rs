@@ -8,7 +8,9 @@ use std::time::Duration;
 use anki::collection::{Collection, CollectionBuilder};
 use anki::error::{AnkiError, SyncError, SyncErrorKind};
 use anki::sync::collection::normal::{SyncActionRequired, SyncOutput};
+use anki::sync::http_client::HttpSyncClient;
 use anki::sync::login::{sync_login, SyncAuth};
+use anki::sync::media::syncer::MediaSyncer;
 use anyhow::{anyhow, bail, Context, Result};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
@@ -164,6 +166,14 @@ impl Profiles {
         Ok(SyncAuth { hkey: account.key.clone(), endpoint, io_timeout_secs: Some(30) })
     }
 
+    fn sync_media(&self, collection: &Collection) -> Result<()> {
+        let auth = self.auth()?;
+        let client = HttpSyncClient::new(auth, self.client.as_ref().unwrap().clone());
+        let mut sync = MediaSyncer::new(collection.media()?, collection.new_progress_handler(), client)?;
+        self.runtime.as_ref().unwrap().block_on(sync.sync(None))
+            .map_err(|_| anyhow!("Cards synced, but media could not finish. Tap Sync now to retry."))
+    }
+
     pub fn sync(&mut self, collection: &mut Option<Collection>) -> Result<Value> {
         self.choice = None;
         let auth = self.auth()?;
@@ -183,6 +193,7 @@ impl Profiles {
             self.choice = Some((upload_ok, download_ok));
             Ok(json!({"upload": upload_ok, "download": download_ok}))
         } else {
+            self.sync_media(collection.as_ref().context("Collection is unavailable")?)?;
             Ok(Value::Null)
         }
     }
@@ -215,6 +226,7 @@ impl Profiles {
         self.choice = if result.is_err() { Some((can_upload, can_download)) } else { None };
         *collection = Some(open(&path)?);
         result.map_err(sync_error)?;
+        self.sync_media(collection.as_ref().context("Collection is unavailable")?)?;
         Ok(Value::Null)
     }
 }

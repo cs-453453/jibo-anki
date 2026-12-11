@@ -34,6 +34,12 @@ jobs:
           node --check index.js
           node --check engine.js
           node --check download.js
+          node --check media.js
+          node - <<'JS'
+          const render = require('./vendor/mathjax/render.js');
+          const svg = render(String.raw`\frac{1}{2}+\frac{1}{2}=1`);
+          if (!svg.includes('<svg') || svg.includes('merror')) throw new Error('MathJax rendering failed');
+          JS
       - name: Install ARMv7 build and test tools
         run: |
           sudo apt-get update -qq

@@ -6,7 +6,7 @@ const BeSkill = require('@be/be-framework').BeSkill;
 const buttons = ['previous', 'next', 'study', 'reveal', 'again', 'hard', 'good', 'easy',
     'decks', 'repeat', 'add', 'retry', 'import', 'account', 'sync', 'sign-in', 'sign-out',
     'upload', 'download', 'confirm', 'tools', 'undo', 'bury', 'suspend', 'flag', 'clear-flag',
-    'browse', 'search', 'stats', 'new-deck', 'rename', 'back', 'edit', 'restore', 'import-deck', 'practice'];
+    'browse', 'search', 'stats', 'new-deck', 'rename', 'back', 'edit', 'restore', 'import-deck', 'practice', 'audio', 'next-media'];
 const alphabet = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const symbols = ['1234567890', '.,?!:;@#-_', "\'/&()+="];
 const moreSymbols = ['!$%^*_~`|', '[]{}<>:"?', '\\'];
@@ -53,7 +53,7 @@ class AnkiReview extends BeSkill {
             [400, 453], [880, 453], [640, 453],
             [640, 570], [326, 453], [536, 453], [744, 453], [950, 453], [640, 570],
             [330, 453], [537, 453], [743, 453], [950, 453], [640, 570], [400, 570],
-            [330, 453], [570, 453], [880, 570], [810, 453]
+            [330, 453], [570, 453], [880, 570], [810, 453], [640, 665], [880, 665]
         ];
         const button = (id, x, y, width, height) => ({
             type: 'Button', id: id, position: { x: x - width / 2, y: y - height / 2 },
@@ -85,7 +85,7 @@ class AnkiReview extends BeSkill {
                 label('title', 126, 42, '#9bdcf8'),
                 label('body', 260, 42, '#fff'),
                 label('editor', 204, 36, '#fff'),
-                label('details', 353, 29, '#a6d9ed'), label('stats-summary', 500, 27, '#d6e5ed')
+                label('details', 353, 29, '#a6d9ed'), label('stats-summary', 500, 27, '#d6e5ed'), label('media-status', 665, 25, '#d6e5ed', 320)
             ].concat(Array.from({length: 7}, (_, i) => label('chart-' + i, 191 + i * 42, 29, '#9bdcf8')),
                 [330, 536, 744, 950].map((x, i) => label('interval-' + i, 390, 24, '#a6d9ed', x)), controls)
         });
@@ -97,6 +97,8 @@ class AnkiReview extends BeSkill {
             () => {
                 if (this.session !== s) return;
                 try {
+                    const CardMedia = require('./media');
+                    s.media = new CardMedia(s.view, this.log);
                     s.engine = this.makeEngine();
                     this.loadDecks(s);
                 } catch (error) { this.showStartupError(error); }
@@ -105,7 +107,11 @@ class AnkiReview extends BeSkill {
     }
 
     render(s, title, body, actions) {
+        if (s.media) s.media.clear();
         s.actions = actions;
+        this.mediaStatus(s, ' ');
+        const bodyLabel = s.view.getComponentById('body');
+        if (bodyLabel.setTargetPosition) bodyLabel.setTargetPosition(640, 260, true);
         s.view.getComponentById('title').text = title;
         s.view.getComponentById('body').text = body || ' ';
         s.view.getComponentById('editor').text = ' ';
@@ -118,6 +124,49 @@ class AnkiReview extends BeSkill {
             if (button.display) button.display.visible = Boolean(actions[id]);
             button.lockInput(!actions[id]);
         });
+    }
+
+    mediaStatus(s, text) {
+        s.view.getComponentById('media-status').text = text || ' ';
+    }
+
+    renderSide(s, title, content, directory, actions, autoplay) {
+        const side = typeof content === 'string' ? { text: content, visuals: [], audio: [] } : content;
+        const visuals = side.visuals || [];
+        const audio = side.audio || [];
+        let index = 0;
+        const status = text => this.mediaStatus(s, text);
+        const show = () => {
+            const visual = visuals[index];
+            const count = visuals.length > 1 ? (index + 1) + ' / ' + visuals.length : '';
+            this.details(s, count || ' ');
+            s.media.show(visual, directory, () => this.details(s, visual.kind === 'math'
+                ? 'Equation could not render' : 'Image unavailable · Sync now'));
+        };
+        const read = () => {
+            s.media.stopAudio();
+            status(' ');
+            this.speak(s, side.text);
+        };
+        const play = () => {
+            this.speak(s, '');
+            s.stop.then(() => {
+                if (this.session === s && s.actions === actions) s.media.play(audio, directory, status);
+            }).catch(() => {});
+        };
+
+        if (side.text) actions.repeat = read;
+        if (audio.length) actions.audio = play;
+        if (visuals.length > 1) actions['next-media'] = () => { index = (index + 1) % visuals.length; show(); };
+
+        this.render(s, title, visuals.length && side.text.length > 72 ? side.text.slice(0, 72) + '…' : this.preview(side.text), actions);
+        if (visuals.length) {
+            const body = s.view.getComponentById('body');
+            if (body.setTargetPosition) body.setTargetPosition(640, 181, true);
+            show();
+        }
+        if (autoplay && audio.length) play();
+        else if (autoplay && side.text) read();
     }
 
     details(s, text) {
@@ -201,16 +250,13 @@ class AnkiReview extends BeSkill {
                 return;
             }
             const question = (speak) => {
-                const read = () => this.speak(s, card.front);
-                this.render(s, 'Question', this.preview(card.front), {
-                    reveal: reveal, decks: back, repeat: read,
+                this.renderSide(s, 'Question', card.content || card.front, card.media_dir, {
+                    reveal: reveal, decks: back,
                     tools: () => this.reviewTools(s, id, () => question(false))
-                });
-                if (speak) read();
+                }, speak);
             };
             const showAnswer = (answer, speak) => {
-                const read = () => this.speak(s, answer);
-                const actions = { decks: back, repeat: read,
+                const actions = { decks: back,
                     tools: () => this.reviewTools(s, id, () => showAnswer(answer, false)) };
                 ['again', 'hard', 'good', 'easy'].forEach((grade, index) => {
                     actions[grade] = () => this.run(s, 'grade', { ease: index + 1 }, () => {
@@ -218,11 +264,10 @@ class AnkiReview extends BeSkill {
                         this.nextCard(s, id);
                     });
                 });
-                this.render(s, 'Answer', this.preview(answer), actions);
+                this.renderSide(s, 'Answer', answer, card.media_dir, actions, speak);
                 (card.intervals || []).forEach((interval, i) => {
                     s.view.getComponentById('interval-' + i).text = interval || ' ';
                 });
-                if (speak) read();
             };
             const reveal = () => this.run(s, 'reveal', {}, answer => showAnswer(answer, true));
             question(true);
@@ -318,20 +363,21 @@ class AnkiReview extends BeSkill {
 
     showBrowseCard(s, card, answer) {
         const browser = s.browser;
-        const read = () => this.speak(s, answer ? card.back : card.front);
         const refresh = () => this.browseCard(s);
         const flip = () => this.showBrowseCard(s, card, !answer);
         const actions = {
-            reveal: flip, repeat: read,
+            reveal: flip,
             back: () => { this.speak(s, ''); this.deckTools(s, browser.deck); },
             tools: () => this.browseTools(s, card, refresh)
         };
         if (browser.index > 0) actions.previous = () => { browser.index--; refresh(); };
         if (browser.index + 1 < browser.total) actions.next = () => { browser.index++; refresh(); };
-        this.render(s, 'Card ' + (browser.index + 1) + ' of ' + browser.total,
-            this.preview(answer ? card.back : card.front), actions);
-        this.details(s, (answer ? 'Answer' : 'Question') + '  ·  ' + card.reviews + ' reviews' +
-            (card.flag ? '  ·  Flagged' : '') + (card.hidden ? '  ·  Hidden' : ''));
+        const content = answer ? (card.back_content || card.back) : (card.front_content || card.front);
+        this.renderSide(s, 'Card ' + (browser.index + 1) + ' of ' + browser.total, content, card.media_dir, actions, false);
+        if (!content.visuals || !content.visuals.length) {
+            this.details(s, (answer ? 'Answer' : 'Question') + '  ·  ' + card.reviews + ' reviews' +
+                (card.flag ? '  ·  Flagged' : '') + (card.hidden ? '  ·  Hidden' : ''));
+        }
     }
 
     browseTools(s, card, back) {
@@ -550,6 +596,7 @@ class AnkiReview extends BeSkill {
         const s = this.session;
         this.session = null;
         if (s && s.download) s.download.cancel();
+        if (s && s.media) s.media.clear();
         Promise.all([
             s && s.engine && s.engine.close(),
             Promise.resolve(s && s.stop).catch(() => {}).then(() => jibo.embodied.speech.stop()).catch(() => {})

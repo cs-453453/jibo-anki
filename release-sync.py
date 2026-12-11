@@ -62,11 +62,11 @@ def build_and_publish(release, existing, folder):
         "--exclude=upstream/target", "--exclude=upstream/jibo-port",
         "-C", folder, "upstream", "upstream.json",
         "-C", ROOT, "native", "tools", "README.md", "LICENSE",
-        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "icon.png", "assets",
+        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "media.js", "icon.png", "assets", "vendor", "tests",
         "package-skill.py", "smoke.py", "sync-smoke.py", "release-sync.py")
     prerelease = ["--prerelease"] if release["prerelease"] else []
     notes = ("Standalone BEam skill with AnkiWeb sync. Upload jibo-anki.zip in BEacon, then open Anki Review on Jibo. "
-             "The scheduler runs on the robot. Deck tools include search, review history and filtered practice; sign in on Jibo to sync your collection.\n\n"
+             "The scheduler runs on the robot. Reviews support images, audio and offline MathJax; sign in on Jibo to sync your collection and media.\n\n"
              f"Upstream: {release['html_url']}\n\nSource commit: {commit}")
     if not existing:
         gh("release", "create", target, "--draft", "--target", os.environ["GITHUB_SHA"],

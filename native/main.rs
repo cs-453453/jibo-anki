@@ -25,6 +25,7 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+mod content;
 mod sync;
 use sync::Profiles;
 
@@ -67,7 +68,7 @@ struct ActiveCard {
     id: CardId,
     states: SchedulingStates,
     shown: Instant,
-    back: String,
+    back: content::Side,
     revealed: bool,
 }
 
@@ -112,6 +113,8 @@ fn card_info(col: &mut Collection, id: CardId) -> Result<Value> {
     Ok(json!({
         "id": id.0.to_string(), "front": text(&render.question(), "No readable question."),
         "back": text(DIVIDER.splitn(&answer, 2).last().unwrap_or(&answer), "No readable answer."),
+        "front_content": content::side(&render.question(), "No readable question."),
+        "back_content": content::side(DIVIDER.splitn(&answer, 2).last().unwrap_or(&answer), "No readable answer."),
         "reviews": card.reps, "lapses": card.lapses, "flag": card.flags & 7,
         "hidden": card.queue < 0, "edit": edit
     }))
@@ -179,9 +182,9 @@ impl Review {
                 self.active = None;
                 if let Some(card) = col.get_next_card()? {
                     let rendered = col.render_existing_card(card.card.id(), false, false)?;
-                    let front = text(&rendered.question(), "No readable question.");
+                    let front = content::side(&rendered.question(), "No readable question.");
                     let answer = rendered.answer();
-                    let back = text(DIVIDER.splitn(&answer, 2).last().unwrap_or(&answer), "No readable answer.");
+                    let back = content::side(DIVIDER.splitn(&answer, 2).last().unwrap_or(&answer), "No readable answer.");
                     let intervals = col.describe_next_states(&card.states)?;
                     let id = card.card.id().0.to_string();
                     self.active = Some(ActiveCard {
@@ -191,7 +194,7 @@ impl Review {
                         back,
                         revealed: false,
                     });
-                    return Ok(json!({"id": id, "front": front, "intervals": intervals}));
+                    return Ok(json!({"id": id, "front": front.text, "content": front, "intervals": intervals, "media_dir": self.profiles.path().with_extension("media")}));
                 }
                 Ok(Value::Null)
             }
@@ -307,7 +310,9 @@ impl Review {
             }
             Request::Browse { index } => {
                 let id = *self.browser.get(index).context("No card at that position")?;
-                card_info(col, id)
+                let mut card = card_info(col, id)?;
+                card["media_dir"] = json!(self.profiles.path().with_extension("media"));
+                Ok(card)
             }
             Request::Edit { card, front, back } => {
                 let info = card_info(col, CardId(card.parse()?))?;
