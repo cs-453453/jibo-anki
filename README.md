@@ -6,9 +6,18 @@ Review flashcards directly on Jibo. His built-in voice reads each side aloud, an
 
 1. On a 5x1 Jibo running BEam 3.2.0 or later, use [BEacon](https://5x1.com/beacon) to install **jibo-anki.zip** from the latest stable standalone release. Open **Store → ⋯ → Upload ZIP**. Allow **Run programs** when prompted so the skill can launch its bundled Anki engine.
 2. On Jibo, open **Anki Review**. Choose **Getting Started**, then tap **Study**. Tap **Reveal** to hear the answer and **Again**, **Hard**, **Good**, or **Easy** to grade it. Tap **Repeat** to hear the current side again.
-3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. Find your saved cards in **My Cards**. Tap **Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
+3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. Cards are added to the selected deck. When no regular deck is selected, use **Tools → New deck** to make one. Tap **Tools → Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
 
 BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, touch keyboard, speech, and scheduling work on Jibo itself after installation. The skill reviews plain-text cards. It supports collection sync for decks, cards, schedules, and grades. Card media, AnkiWeb account creation, and desktop add-ons are outside this skill.
+
+## Study and manage decks on Jibo
+
+- The deck screen shows the number of new, learning, and review cards. The answer buttons show the intervals Anki calculates for each grade. **Repeat** uses Jibo’s built-in voice.
+- On a card, **Tools** offers **Undo**, **Bury**, **Suspend**, and a red flag. Use **Decks → Tools → Browse → Tools → Restore** to bring back a buried or suspended card. Search for `is:suspended` or `flag:1` to find cards quickly.
+- In deck **Tools**, create or rename a deck, browse cards, search using Anki syntax, and see a seven-day review chart. Card tools let you edit the question and answer of a Basic card. Edited fields use plain text.
+- In browse **Tools**, tap **Practice** to create or refresh a filtered deck of up to 100 matches. Practice uses Anki’s preview mode and preserves original due dates.
+
+The Jibo interface is based on the study workflows described in the [AnkiMobile manual](https://docs.ankimobile.net/). It uses a touchscreen layout sized for Jibo.
 
 ## Sync decks and review progress
 

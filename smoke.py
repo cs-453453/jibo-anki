@@ -40,9 +40,36 @@ def main():
             assert any(deck["name"] == "Getting Started" for deck in send("decks"))
             assert send("add", front="Capital of France?", back="Paris")
             deck = next(deck["id"] for deck in send("decks") if deck["name"] == "My Cards")
-            assert send("next", deck=deck)["front"] == "Capital of France?"
-            assert send("reveal") == "Paris"
+            created = send("new_deck", name="Testing Tools")
+            assert send("rename_deck", deck=created, name="Review Tools") == created
+            assert send("search", deck=deck, query="France") == 1
+            info = send("browse", index=0)
+            assert info["edit"] == ["Capital of France?", "Paris"]
+            assert send("edit", card=info["id"], front="Capital of France?", back="Paris, France")
+            assert send("flag", card=info["id"], value=1)
+            assert send("search", deck=deck, query="flag:1") == 1
+            assert send("browse", index=0)["flag"] == 1
+            assert send("suspend", card=info["id"])
+            assert send("next", deck=deck) is None
+            assert send("restore", card=info["id"])
+            assert send("bury", card=info["id"])
+            assert send("next", deck=deck) is None
+            assert send("undo")
+            card = send("next", deck=deck)
+            assert card["front"] == "Capital of France?" and len(card["intervals"]) == 4
+            assert send("reveal") == "Paris, France"
             assert send("grade", ease=4)
+            assert send("undo")
+            assert send("next", deck=deck)["front"] == "Capital of France?"
+            assert send("reveal") == "Paris, France"
+            assert send("grade", ease=4)
+            stats = send("stats", deck=deck)
+            assert stats["today"] == 1 and len(stats["history"]) == 7
+            assert stats["history"][-1] == 1
+            practice_source = send("new_deck", name="Practice Source")
+            assert send("add", deck=practice_source, front="Practice me", back="Okay")
+            practice = send("practice", deck=practice_source, query="Practice")
+            assert send("next", deck=practice)["front"] == "Practice me"
         with start(args.core.resolve(), db) as send:
             assert send("next", deck=deck) is None
             if args.import_fixture:

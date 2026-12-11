@@ -5,7 +5,8 @@ const jibo = require('jibo');
 const BeSkill = require('@be/be-framework').BeSkill;
 const buttons = ['previous', 'next', 'study', 'reveal', 'again', 'hard', 'good', 'easy',
     'decks', 'repeat', 'add', 'retry', 'import', 'account', 'sync', 'sign-in', 'sign-out',
-    'upload', 'download', 'confirm'];
+    'upload', 'download', 'confirm', 'tools', 'undo', 'bury', 'suspend', 'flag', 'clear-flag',
+    'browse', 'search', 'stats', 'new-deck', 'rename', 'back', 'edit', 'restore', 'import-deck', 'practice'];
 const alphabet = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const symbols = ['1234567890', '.,?!:;@#-_', "\'/&()+="];
 const moreSymbols = ['!$%^*_~`|', '[]{}<>:"?', '\\'];
@@ -37,8 +38,8 @@ class AnkiReview extends BeSkill {
         if (this.session) return;
         const s = this.session = { busy: true, decks: [], selection: 0, actions: {} };
         const views = jibo.face.views;
-        const label = (id, y, size, color) => ({
-            type: 'Label', id: id, text: ' ', position: { x: 640, y: y },
+        const label = (id, y, size, color, x) => ({
+            type: 'Label', id: id, text: ' ', position: { x: x || 640, y: y },
             targetAnchor: { x: 0.5, y: 0.5 }, style: {
                 fontFamily: 'Proxima Nova Soft', fontSize: size, fill: color,
                 align: 'center', wordWrap: true, wordWrapWidth: 650
@@ -47,9 +48,12 @@ class AnkiReview extends BeSkill {
         const positions = [
             [360, 453], [920, 453], [640, 453], [640, 453],
             [330, 453], [536, 453], [744, 453], [950, 453],
-            [464, 570], [816, 570], [413, 570], [640, 570],
+            [400, 570], [880, 570], [400, 570], [640, 570],
             [640, 570], [867, 570], [640, 453], [400, 453], [880, 453],
-            [400, 453], [880, 453], [640, 453]
+            [400, 453], [880, 453], [640, 453],
+            [640, 570], [326, 453], [536, 453], [744, 453], [950, 453], [640, 570],
+            [330, 453], [537, 453], [743, 453], [950, 453], [640, 570], [400, 570],
+            [330, 453], [570, 453], [880, 570], [810, 453]
         ];
         const button = (id, x, y, width, height) => ({
             type: 'Button', id: id, position: { x: x - width / 2, y: y - height / 2 },
@@ -77,7 +81,13 @@ class AnkiReview extends BeSkill {
         functions.forEach((id, i) => controls.push(button(id, 640 + (i - 2.5) * 139, 600, 130, 85)));
         s.view = views.createView('View', {
             viewConfig: { type: 'View', id: 'anki-review', category: 'gui', ignoreSwipeDown: true, transitionStageOnly: true },
-            componentConfigs: [label('title', 126, 42, '#9bdcf8'), label('body', 277, 44, '#fff'), label('editor', 204, 36, '#fff')].concat(controls)
+            componentConfigs: [
+                label('title', 126, 42, '#9bdcf8'),
+                label('body', 260, 42, '#fff'),
+                label('editor', 204, 36, '#fff'),
+                label('details', 353, 29, '#a6d9ed'), label('stats-summary', 500, 27, '#d6e5ed')
+            ].concat(Array.from({length: 7}, (_, i) => label('chart-' + i, 191 + i * 42, 29, '#9bdcf8')),
+                [330, 536, 744, 950].map((x, i) => label('interval-' + i, 390, 24, '#a6d9ed', x)), controls)
         });
         s.view.addAction(views.ActionData.CALLBACK, { callback: () => {
             if (!s.syncBusy) this.exit({ noElementsOfSurprise: true });
@@ -99,11 +109,19 @@ class AnkiReview extends BeSkill {
         s.view.getComponentById('title').text = title;
         s.view.getComponentById('body').text = body || ' ';
         s.view.getComponentById('editor').text = ' ';
+        this.details(s, ' ');
+        s.view.getComponentById('stats-summary').text = ' ';
+        for (let i = 0; i < 7; i++) s.view.getComponentById('chart-' + i).text = ' ';
+        for (let i = 0; i < 4; i++) s.view.getComponentById('interval-' + i).text = ' ';
         buttons.concat(functions, s.keys.map(key => key.id)).forEach(id => {
             const button = s.view.getComponentById(id);
             if (button.display) button.display.visible = Boolean(actions[id]);
             button.lockInput(!actions[id]);
         });
+    }
+
+    details(s, text) {
+        s.view.getComponentById('details').text = text;
     }
 
     speak(s, text) {
@@ -120,6 +138,9 @@ class AnkiReview extends BeSkill {
     run(s, action, params, done, failed) {
         s.busy = true;
         this.speak(s, '');
+        if (['login', 'logout', 'sync', 'full_sync', 'import', 'new_deck', 'rename_deck'].indexOf(action) !== -1) {
+            s.undoDeck = null;
+        }
         s.syncBusy = ['login', 'sync', 'full_sync'].indexOf(action) !== -1;
         this.render(s, s.syncBusy ? 'AnkiWeb' : 'Anki Review',
             s.syncBusy ? 'Connecting and checking for changes…' : 'Working…', {});
@@ -139,9 +160,10 @@ class AnkiReview extends BeSkill {
         });
     }
 
-    loadDecks(s) {
+    loadDecks(s, preferred) {
         this.run(s, 'decks', {}, decks => {
             s.decks = decks;
+            if (preferred) s.selection = Math.max(0, decks.findIndex(deck => deck.id === preferred));
             s.selection = Math.min(s.selection, decks.length - 1);
             if (s.selection < 0) s.selection = 0;
             this.chooseDeck(s);
@@ -151,8 +173,8 @@ class AnkiReview extends BeSkill {
     chooseDeck(s) {
         const deck = s.decks[s.selection];
         const actions = {
-            add: () => this.addCard(s),
-            import: () => this.enterImport(s),
+            add: () => this.addCard(s, deck),
+            tools: () => this.deckTools(s, deck),
             account: () => this.openAnkiWeb(s)
         };
         if (!deck) {
@@ -160,33 +182,179 @@ class AnkiReview extends BeSkill {
             return;
         }
         actions.study = () => this.nextCard(s, deck.id);
+        if (deck.counts && deck.counts.filtered) delete actions.add;
         if (s.selection > 0) actions.previous = () => { s.selection--; this.chooseDeck(s); };
         if (s.selection + 1 < s.decks.length) actions.next = () => { s.selection++; this.chooseDeck(s); };
         this.render(s, 'Choose a deck', this.preview(deck.name), actions);
+        const counts = deck.counts;
+        if (counts) this.details(s, counts.new + ' new  ·  ' + counts.learning + ' learning  ·  ' + counts.review + ' review');
     }
 
     nextCard(s, id) {
         this.run(s, 'next', { deck: id }, card => {
-            const back = () => { this.speak(s, ''); this.chooseDeck(s); };
+            const back = () => { this.speak(s, ''); this.loadDecks(s, id); };
             if (!card) {
-                this.render(s, 'Review complete', 'No cards are due.', { decks: back });
+                const actions = { decks: back };
+                if (s.undoDeck === id) actions.undo = () => this.undoReview(s, id);
+                this.render(s, 'Review complete', 'No cards are due.', actions);
                 this.speak(s, 'No cards are due.');
                 return;
             }
-            const front = () => this.speak(s, card.front);
-            const reveal = () => this.run(s, 'reveal', {}, answer => {
+            const question = (speak) => {
+                const read = () => this.speak(s, card.front);
+                this.render(s, 'Question', this.preview(card.front), {
+                    reveal: reveal, decks: back, repeat: read,
+                    tools: () => this.reviewTools(s, id, () => question(false))
+                });
+                if (speak) read();
+            };
+            const showAnswer = (answer, speak) => {
                 const read = () => this.speak(s, answer);
-                const actions = { decks: back, repeat: read };
+                const actions = { decks: back, repeat: read,
+                    tools: () => this.reviewTools(s, id, () => showAnswer(answer, false)) };
                 ['again', 'hard', 'good', 'easy'].forEach((grade, index) => {
-                    actions[grade] = () => this.run(s, 'grade', { ease: index + 1 },
-                        () => this.nextCard(s, id));
+                    actions[grade] = () => this.run(s, 'grade', { ease: index + 1 }, () => {
+                        s.undoDeck = id;
+                        this.nextCard(s, id);
+                    });
                 });
                 this.render(s, 'Answer', this.preview(answer), actions);
-                read();
-            });
-            this.render(s, 'Question', this.preview(card.front), { reveal: reveal, decks: back, repeat: front });
-            front();
+                (card.intervals || []).forEach((interval, i) => {
+                    s.view.getComponentById('interval-' + i).text = interval || ' ';
+                });
+                if (speak) read();
+            };
+            const reveal = () => this.run(s, 'reveal', {}, answer => showAnswer(answer, true));
+            question(true);
         });
+    }
+
+    undoReview(s, deck) {
+        this.run(s, 'undo', {}, () => {
+            s.undoDeck = null;
+            this.nextCard(s, deck);
+        });
+    }
+
+    reviewTools(s, deck, back) {
+        this.speak(s, '');
+        const actions = {
+            bury: () => this.changeReviewCard(s, 'bury', deck),
+            suspend: () => this.changeReviewCard(s, 'suspend', deck),
+            flag: () => this.run(s, 'flag', { value: 1 }, () => { s.undoDeck = null; back(); }),
+            'clear-flag': () => this.run(s, 'flag', { value: 0 }, () => { s.undoDeck = null; back(); }),
+            back: back
+        };
+        if (s.undoDeck === deck) actions.undo = () => this.undoReview(s, deck);
+        this.render(s, 'Study tools', 'Bury hides this card until tomorrow. Suspend hides it until you restore it.', actions);
+    }
+
+    changeReviewCard(s, action, deck) {
+        this.run(s, action, {}, () => {
+            s.undoDeck = deck;
+            this.nextCard(s, deck);
+        });
+    }
+
+    deckTools(s, deck) {
+        const actions = {
+            'new-deck': () => this.editInput(s, 'new_deck', '', deck),
+            'import-deck': () => this.enterImport(s),
+            back: () => this.chooseDeck(s)
+        };
+        if (deck) {
+            actions.browse = () => this.searchDeck(s, deck, '');
+            actions.search = () => this.editInput(s, 'search', '', deck);
+            actions.stats = () => this.deckStats(s, deck);
+            actions.rename = () => this.editInput(s, 'rename_deck', deck.name, deck);
+        }
+        this.render(s, 'Deck tools', deck ? this.preview(deck.name) : 'Create or import a deck.', actions);
+    }
+
+    deckStats(s, deck) {
+        this.run(s, 'stats', { deck: deck.id }, stats => {
+            this.render(s, 'Reviews in the last 7 days', ' ', { back: () => this.deckTools(s, deck) });
+            const maximum = Math.max(1, ...stats.history);
+            stats.history.forEach((value, i) => {
+                const label = i === 6 ? 'Today' : (6 - i) + 'd ago';
+                const bar = '■'.repeat(Math.round(value / maximum * 14));
+                s.view.getComponentById('chart-' + i).text = label + '   ' + value + '  ' + bar;
+            });
+            const total = deck.counts ? deck.counts.total : 0;
+            const accuracy = stats.today ? ' · ' + Math.round(100 * stats.correct / stats.today) + '% correct' : '';
+            s.view.getComponentById('title').text = 'Last 7 days · ' + total + ' cards';
+            s.view.getComponentById('stats-summary').text =
+                'Today: ' + stats.today + ' reviews · ' + Math.round(stats.seconds / 60) + ' min' + accuracy;
+        });
+    }
+
+    makePractice(s, deck, query) {
+        this.render(s, 'Create practice deck?', 'Practice up to 100 matching cards without changing their due dates.', {
+            confirm: () => this.run(s, 'practice', { deck: deck.id, query: query }, id => {
+                s.undoDeck = null;
+                this.loadDecks(s, id);
+            }, () => this.render(s, 'Practice deck unavailable', 'Try a search that matches cards in this deck.', {
+                back: () => this.deckTools(s, deck)
+            })),
+            back: () => this.browseCard(s)
+        });
+    }
+
+    searchDeck(s, deck, query) {
+        this.run(s, 'search', { deck: deck.id, query: query }, total => {
+            s.browser = { deck: deck, total: total, index: 0, query: query };
+            if (total) this.browseCard(s);
+            else this.render(s, 'Browse cards', 'No matching cards.', {
+                search: () => this.editInput(s, 'search', query, deck), back: () => this.deckTools(s, deck)
+            });
+        }, () => this.render(s, 'Search could not run', 'Check the search text and try again.', {
+            search: () => this.editInput(s, 'search', query, deck), back: () => this.deckTools(s, deck)
+        }));
+    }
+
+    browseCard(s) {
+        this.run(s, 'browse', { index: s.browser.index }, card => this.showBrowseCard(s, card, false));
+    }
+
+    showBrowseCard(s, card, answer) {
+        const browser = s.browser;
+        const read = () => this.speak(s, answer ? card.back : card.front);
+        const refresh = () => this.browseCard(s);
+        const flip = () => this.showBrowseCard(s, card, !answer);
+        const actions = {
+            reveal: flip, repeat: read,
+            back: () => { this.speak(s, ''); this.deckTools(s, browser.deck); },
+            tools: () => this.browseTools(s, card, refresh)
+        };
+        if (browser.index > 0) actions.previous = () => { browser.index--; refresh(); };
+        if (browser.index + 1 < browser.total) actions.next = () => { browser.index++; refresh(); };
+        this.render(s, 'Card ' + (browser.index + 1) + ' of ' + browser.total,
+            this.preview(answer ? card.back : card.front), actions);
+        this.details(s, (answer ? 'Answer' : 'Question') + '  ·  ' + card.reviews + ' reviews' +
+            (card.flag ? '  ·  Flagged' : '') + (card.hidden ? '  ·  Hidden' : ''));
+    }
+
+    browseTools(s, card, back) {
+        const amend = (action, args) => () => this.run(s, action, args, () => { s.undoDeck = null; back(); });
+        const actions = {
+            back: back,
+            flag: amend('flag', { card: card.id, value: card.flag ? 0 : 1 })
+        };
+        if (card.edit) actions.edit = () => {
+            s.draft = { front: card.edit[0], back: card.edit[1], side: 'front',
+                shift: false, mode: 0, card: card.id, returnTo: back };
+            this.editCard(s);
+        };
+        if (!(s.browser.deck.counts && s.browser.deck.counts.filtered)) {
+            actions.practice = () => this.makePractice(s, s.browser.deck, s.browser.query);
+        }
+        if (card.hidden) actions.restore = amend('restore', { card: card.id });
+        this.render(s, 'Card tools', card.flag ? 'This card is flagged.' : 'Manage this card.', actions);
+    }
+
+    editInput(s, task, value, deck) {
+        s.draft = { text: value, side: 'text', task: task, deck: deck, shift: false, mode: 0 };
+        this.editCard(s);
     }
 
     makeEngine() {
@@ -270,8 +438,8 @@ class AnkiReview extends BeSkill {
                 sync: () => this.syncAnkiWeb(s, email), decks: () => this.openAnkiWeb(s) });
     }
 
-    addCard(s) {
-        s.draft = { front: '', back: '', side: 'front', shift: true, mode: 0 };
+    addCard(s, deck) {
+        s.draft = { front: '', back: '', side: 'front', shift: true, mode: 0, deck: deck };
         this.editCard(s);
     }
 
@@ -314,7 +482,9 @@ class AnkiReview extends BeSkill {
             space: () => this.addCharacter(s, ' '),
             cancel: () => {
                 s.draft = null;
-                if (side === 'email' || side === 'password') this.openAnkiWeb(s);
+                if (draft.returnTo) draft.returnTo();
+                else if (side === 'text') this.deckTools(s, draft.deck);
+                else if (side === 'email' || side === 'password') this.openAnkiWeb(s);
                 else this.chooseDeck(s);
             }
         };
@@ -322,7 +492,7 @@ class AnkiReview extends BeSkill {
             actions[key.id] = () => this.addCharacter(s, draft.shift ? key.character.toUpperCase() : key.character);
         });
         const value = draft[side];
-        if (side === 'password' ? value.length : value.trim()) actions.done = () => {
+        if ((side === 'password' ? value.length : value.trim()) || draft.task === 'search') actions.done = () => {
             if (side === 'password') {
                 this.login(s, draft.email, draft.password);
             } else if (side === 'email') {
@@ -330,6 +500,10 @@ class AnkiReview extends BeSkill {
                 draft.shift = false;
                 draft.mode = 0;
                 this.editCard(s);
+            } else if (side === 'text') {
+                if (draft.task === 'search') this.searchDeck(s, draft.deck, draft.text);
+                else this.run(s, draft.task, { name: draft.text, deck: draft.deck && draft.deck.id },
+                    id => { s.undoDeck = null; this.loadDecks(s, id); });
             } else if (side === 'url') {
                 this.importDeck(s, draft.url.trim());
             } else if (side === 'front') {
@@ -338,18 +512,22 @@ class AnkiReview extends BeSkill {
                 draft.mode = 0;
                 this.editCard(s);
             } else {
-                this.run(s, 'add', { front: draft.front, back: draft.back }, () => {
-                    this.speak(s, 'Card saved in My Cards.');
-                    s.busy = false;
-                    this.render(s, 'Card saved', 'Added to My Cards.', {
-                        add: () => this.addCard(s), decks: () => this.loadDecks(s)
+                const deck = draft.deck;
+                const action = draft.card ? 'edit' : 'add';
+                this.run(s, action, { card: draft.card, front: draft.front, back: draft.back, deck: deck && deck.id }, () => {
+                    s.undoDeck = null;
+                    if (draft.returnTo) { draft.returnTo(); return; }
+                    this.speak(s, 'Card saved.');
+                    this.render(s, 'Card saved', 'Added to ' + (deck ? this.preview(deck.name) : 'My Cards') + '.', {
+                        add: () => this.addCard(s, deck), decks: () => this.loadDecks(s, deck && deck.id)
                     });
                 });
             }
         };
         const titles = {
             url: 'Type the HTTPS deck link', front: 'Type the question', back: 'Type the answer',
-            email: 'AnkiWeb email', password: 'AnkiWeb password'
+            email: 'AnkiWeb email', password: 'AnkiWeb password',
+            text: draft.task === 'search' ? 'Search this deck' : 'Deck name'
         };
         this.render(s, titles[side], ' ', actions);
         const visible = side === 'password' ? '•'.repeat(value.length) : value;
