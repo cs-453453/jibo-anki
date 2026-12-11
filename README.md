@@ -25,7 +25,7 @@ Decks and review progress stay in Jibo’s local collection. To bring over a dec
 
 On Jibo, open **Anki Review → Tools → Deck web**. On a device connected to the same network, open the address shown on Jibo (port **6724**) and enter the code displayed on his screen. The deck manager lists due counts, creates and renames decks, adds Basic cards, and uploads local `.apkg` files up to 32 MB. Changes go directly into the collection on Jibo.
 
-Tap **Back** or leave Anki Review to close the server and invalidate the code. Use the deck manager on a trusted local network. Its connection uses HTTP.
+Tap **Back** or leave Anki Review to close the server and invalidate the code. Use the deck manager on a trusted local network. Its connection uses HTTP. BEacon’s Advanced Security Mode blocks inbound port 6724. On a robot with that mode enabled, Deck web can start on the robot and the browser connection will time out.
 
 ## How releases are built
 
