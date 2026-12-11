@@ -578,7 +578,7 @@ class AnkiReview extends BeSkill {
         this.render(s, titles[side], ' ', actions);
         const visible = side === 'password' ? '•'.repeat(value.length) : value;
         const display = visible.length > 74 ? '…' + visible.slice(-73) : visible;
-        s.view.getComponentById('editor').text = display + '│' + (draft.shift && !draft.mode ? '   ⇧' : '');
+        s.view.getComponentById('editor').text = display + '|' + (draft.shift && !draft.mode ? '   [Shift]' : '');
     }
 
     addCharacter(s, character) {

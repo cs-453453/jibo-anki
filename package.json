@@ -1,6 +1,6 @@
 {
   "name": "@be/anki-review",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Review Anki cards on Jibo.",
   "main": "index.js",
   "config": {
