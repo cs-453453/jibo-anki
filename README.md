@@ -19,13 +19,7 @@ BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, tou
 
 The Jibo interface is based on the study workflows described in the [AnkiMobile manual](https://docs.ankimobile.net/). It uses a touchscreen layout sized for Jibo.
 
-## Sync decks and review progress
-
-1. Sync your other device with AnkiWeb first. On the Jibo deck screen, tap **AnkiWeb → Sign in**. Enter your AnkiWeb email and password using Jibo’s touchscreen. The password is masked and is sent directly to AnkiWeb over HTTPS. Jibo saves the session key, not the password.
-2. If prompted on first sync, choose **Download** and confirm to bring your existing AnkiWeb collection onto Jibo. Read the confirmation carefully if Anki asks you to choose a direction. **Upload** replaces the collection on AnkiWeb with this account’s copy on Jibo.
-3. Tap **AnkiWeb → Sync now** before and after studying to receive changes and send your reviews. Sync again on your other device. Jibo downloads card media during sync and can display or play it offline afterward.
-
-Jibo keeps the original offline collection and each AnkiWeb account’s collection in separate files. Signing out switches back to the offline collection. Signing back in to the same account opens its existing copy. Jibo preserves a backup before replacing an account’s on-device collection with a full download.
+Decks and review progress stay in Jibo’s local collection. To bring over a deck, import an `.apkg` as described above. The skill has no AnkiWeb sign-in or sync.
 
 ## How releases are built
 

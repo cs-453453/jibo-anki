@@ -1,4 +1,5 @@
 """Build and publish standalone Jibo skills from published Anki source tags."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,7 +33,7 @@ def run(*args):
     subprocess.run(args, check=True, env=BUILD_ENV)
 
 
-def build_and_publish(release, existing, folder):
+def build_and_publish(release, existing, folder, latest):
     tag = release["tag_name"]
     if not re.fullmatch(r"v?[0-9][0-9A-Za-z.]{0,63}(?:-[0-9A-Za-z.]+)?", tag):
         raise ValueError(f"Unsupported upstream version format: {tag!r}")
@@ -54,7 +55,16 @@ def build_and_publish(release, existing, folder):
     run(sys.executable, ROOT / "smoke.py", core, *import_test)
 
     metadata = folder / "upstream.json"
-    metadata.write_text(json.dumps({"tag": tag, "commit": commit, "skill_commit": os.environ["GITHUB_SHA"], "release_url": release["html_url"]}))
+    skill_commit = os.environ["GITHUB_SHA"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    github = os.environ["GITHUB_SERVER_URL"]
+    run_url = f"{github}/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    core_sha256 = hashlib.sha256(core.read_bytes()).hexdigest()
+    metadata.write_text(json.dumps({
+        "tag": tag, "commit": commit, "skill_commit": skill_commit,
+        "release_url": release["html_url"], "build_url": run_url,
+        "engine_sha256": core_sha256,
+    }, indent=2) + "\n")
     skill = folder / "jibo-anki.zip"
     run(sys.executable, ROOT / "package-skill.py", skill, "--core", core, "--upstream", metadata)
     source = folder / "jibo-anki-corresponding-source.tar.xz"
@@ -62,29 +72,34 @@ def build_and_publish(release, existing, folder):
         "--exclude=upstream/target", "--exclude=upstream/jibo-port",
         "-C", folder, "upstream", "upstream.json",
         "-C", ROOT, "native", "tools", "README.md", "LICENSE",
-        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "media.js", "icon.png", "assets", "vendor", "tests",
-        "package-skill.py", "smoke.py", "sync-smoke.py", "release-sync.py")
+        "manifest.json", "package.json", "index.html", "index.js", "engine.js", "download.js", "media.js", "icon.png", "banner.png", "assets", "vendor", "tests",
+        "package-skill.py", "smoke.py", "release-sync.py", ".github/workflows/anki-releases.yml")
     prerelease = ["--prerelease"] if release["prerelease"] else []
-    notes = ("Standalone BEam skill with AnkiWeb sync. Upload jibo-anki.zip in BEacon, then open Anki Review on Jibo. "
-             "The scheduler runs on the robot. Reviews support images, audio and offline MathJax; sign in on Jibo to sync your collection and media.\n\n"
-             f"Upstream: {release['html_url']}\n\nSource commit: {commit}")
+    notes = (
+        "Offline BEacon skill. Install `jibo-anki.zip` to review decks on Jibo. "
+        "AnkiWeb sign-in and sync are unavailable. Decks can be imported as `.apkg` files.\n\n"
+        f"- [Anki {tag}]({release['html_url']}) ([source commit]({github}/{UPSTREAM}/commit/{commit}))\n"
+        f"- [Jibo integration commit]({github}/{repository}/commit/{skill_commit})\n"
+        f"- [GitHub Actions build and ARM smoke test]({run_url})\n"
+        f"- SHA-256 of the bundled `anki-core`: `{core_sha256}`"
+    )
     if not existing:
-        gh("release", "create", target, "--draft", "--target", os.environ["GITHUB_SHA"],
-           "--title", f"Anki {tag} for Jibo (AnkiWeb sync)", "--notes", notes, *prerelease)
+        gh("release", "create", target, "--draft", "--target", skill_commit,
+           "--title", f"Anki {tag} for Jibo (offline, skill {SKILL_VERSION})", "--notes", notes, *prerelease)
     gh("release", "upload", target, str(skill), str(source), "--clobber")
-    gh("release", "edit", target, "--draft=false", *prerelease)
+    gh("release", "edit", target, "--draft=false", f"--latest={'true' if latest else 'false'}", *prerelease)
     print(f"Published {target}", flush=True)
 
 
 def main():
     manual = os.environ.get("UPSTREAM_TAG", "").strip()
     upstream = [release for release in releases(UPSTREAM) if not release["draft"] and release["published_at"]]
+    latest = api(f"repos/{UPSTREAM}/releases/latest")["id"]
     if manual:
         candidates = [release for release in upstream if release["tag_name"] == manual]
         if not candidates:
             raise ValueError(f"No published Anki release with tag {manual!r}")
     else:
-        latest = api(f"repos/{UPSTREAM}/releases/latest")["id"]
         candidates = [release for release in upstream if release["id"] == latest or release["published_at"] >= START]
 
     local = {release["tag_name"]: release for release in releases(os.environ["GITHUB_REPOSITORY"])}
@@ -95,7 +110,7 @@ def main():
             continue
         try:
             with TemporaryDirectory() as temp:
-                build_and_publish(release, existing, Path(temp))
+                build_and_publish(release, existing, Path(temp), release["id"] == latest)
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             failed.append(release["tag_name"])
             print(f"Failed {release['tag_name']!r}: {error}", file=sys.stderr, flush=True)

@@ -36,7 +36,13 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         db = Path(directory) / "review.anki2"
         with start(args.core.resolve(), db) as send:
-            assert send("account") is None
+            for action in ("account", "login", "logout", "sync", "full_sync"):
+                try:
+                    send(action)
+                except RuntimeError as error:
+                    assert "unknown variant" in str(error)
+                else:
+                    raise AssertionError(f"Offline engine accepted {action}")
             assert any(deck["name"] == "Getting Started" for deck in send("decks"))
             assert send("add", front="Capital of France?", back="Paris")
             deck = next(deck["id"] for deck in send("decks") if deck["name"] == "My Cards")

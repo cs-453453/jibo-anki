@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use std::time::Instant;
 
 use anki::card::CardId;
-use anki::collection::Collection;
+use anki::collection::{Collection, CollectionBuilder};
 use anki::decks::DeckId;
 use anki::scheduler::answering::{CardAnswer, Rating};
 use anki::scheduler::states::SchedulingStates;
@@ -26,8 +26,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 mod content;
-mod sync;
-use sync::Profiles;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -50,16 +48,10 @@ enum Request {
     NewDeck { name: String },
     RenameDeck { deck: String, name: String },
     Import { path: String },
-    Account,
-    Login { email: String, password: String },
-    Logout,
-    Sync,
-    FullSync { upload: bool },
 }
 
 struct Review {
-    collection: Option<Collection>,
-    profiles: Profiles,
+    collection: Collection,
     active: Option<ActiveCard>,
     browser: Vec<CardId>,
 }
@@ -140,31 +132,7 @@ fn add_card(col: &mut Collection, deck: DeckId, front: &str, back: &str) -> Resu
 
 impl Review {
     fn handle(&mut self, request: Request) -> Result<Value> {
-        match request {
-            Request::Account => return Ok(self.profiles.account()),
-            Request::Login { email, password } => {
-                self.active = None;
-                self.browser.clear();
-                return self.profiles.login(&mut self.collection, email, password);
-            }
-            Request::Logout => {
-                self.active = None;
-                self.browser.clear();
-                return self.profiles.logout(&mut self.collection);
-            }
-            Request::Sync => {
-                self.active = None;
-                self.browser.clear();
-                return self.profiles.sync(&mut self.collection);
-            }
-            Request::FullSync { upload } => {
-                self.active = None;
-                self.browser.clear();
-                return self.profiles.full_sync(&mut self.collection, upload);
-            }
-            _ => {}
-        }
-        let col = self.collection.as_mut().context("Collection is unavailable")?;
+        let col = &mut self.collection;
         match request {
             Request::Decks => {
                 let decks = DecksService::get_deck_names(col, GetDeckNamesRequest {
@@ -358,25 +326,22 @@ impl Review {
                 })?;
                 Ok(json!(true))
             }
-            _ => unreachable!("AnkiWeb requests are handled above"),
         }
     }
 }
 
 fn main() -> Result<()> {
     let file = std::env::args_os().nth(1).context("Missing collection path")?;
-    let local = PathBuf::from(file);
-    let profiles = Profiles::load(local.clone())?;
-    let path = profiles.path();
-    let mut col = sync::open(&path)?;
-    if path == local && col.get_deck_id("Getting Started")?.is_none() {
+    let path = PathBuf::from(file);
+    let mut col = CollectionBuilder::new(&path).with_desktop_media_paths().build()?;
+    if col.get_deck_id("Getting Started")?.is_none() {
         let deck = col.get_or_create_normal_deck("Getting Started")?.id;
         add_card(&mut col, deck, "When should you tap Again?", "When you could not recall the answer.")?;
         add_card(&mut col, deck, "Where are your reviews saved?", "On Jibo, in the local Anki collection.")?;
         add_card(&mut col, deck, "How can you hear the card a second time?", "Tap Repeat.")?;
     }
 
-    let mut review = Review { collection: Some(col), profiles, active: None, browser: Vec::new() };
+    let mut review = Review { collection: col, active: None, browser: Vec::new() };
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let response = match serde_json::from_str::<Request>(&line?).map_err(anyhow::Error::from)
@@ -388,6 +353,6 @@ fn main() -> Result<()> {
         writeln!(output)?;
         output.flush()?;
     }
-    if let Some(col) = review.collection { col.close(None)?; }
+    review.collection.close(None)?;
     Ok(())
 }
