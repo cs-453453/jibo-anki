@@ -52,6 +52,7 @@ enum Request {
 
 struct Review {
     collection: Collection,
+    media_dir: PathBuf,
     active: Option<ActiveCard>,
     browser: Vec<CardId>,
 }
@@ -162,7 +163,7 @@ impl Review {
                         back,
                         revealed: false,
                     });
-                    return Ok(json!({"id": id, "front": front.text, "content": front, "intervals": intervals, "media_dir": self.profiles.path().with_extension("media")}));
+                    return Ok(json!({"id": id, "front": front.text, "content": front, "intervals": intervals, "media_dir": self.media_dir}));
                 }
                 Ok(Value::Null)
             }
@@ -279,7 +280,7 @@ impl Review {
             Request::Browse { index } => {
                 let id = *self.browser.get(index).context("No card at that position")?;
                 let mut card = card_info(col, id)?;
-                card["media_dir"] = json!(self.profiles.path().with_extension("media"));
+                card["media_dir"] = json!(self.media_dir);
                 Ok(card)
             }
             Request::Edit { card, front, back } => {
@@ -341,7 +342,12 @@ fn main() -> Result<()> {
         add_card(&mut col, deck, "How can you hear the card a second time?", "Tap Repeat.")?;
     }
 
-    let mut review = Review { collection: col, active: None, browser: Vec::new() };
+    let mut review = Review {
+        collection: col,
+        media_dir: path.with_extension("media"),
+        active: None,
+        browser: Vec::new(),
+    };
     let mut output = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let response = match serde_json::from_str::<Request>(&line?).map_err(anyhow::Error::from)
