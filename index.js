@@ -476,64 +476,98 @@ class AnkiReview extends BeSkill {
         });
     }
 
-    editCard(s) {
+    editCard(s, useCustomKeyboard) {
         const draft = s.draft;
         const side = draft.side;
-        const actions = {
-            shift: () => { draft.shift = !draft.shift; this.editCard(s); },
-            symbols: () => { draft.mode = (draft.mode + 1) % 3; this.editCard(s); },
-            backspace: () => { draft[side] = draft[side].slice(0, -1); this.editCard(s); },
-            space: () => this.addCharacter(s, ' '),
-            cancel: () => {
-                s.draft = null;
-                if (draft.returnTo) draft.returnTo();
-                else if (side === 'text') this.deckTools(s, draft.deck);
-                else this.chooseDeck(s);
-            }
-        };
-        s.keys.filter(key => key.mode === draft.mode).forEach(key => {
-            actions[key.id] = () => this.addCharacter(s, draft.shift ? key.character.toUpperCase() : key.character);
-        });
-        const value = draft[side];
-        if (value.trim() || draft.task === 'search') actions.done = () => {
-            if (side === 'text') {
-                if (draft.task === 'search') this.searchDeck(s, draft.deck, draft.text);
-                else this.run(s, draft.task, { name: draft.text, deck: draft.deck && draft.deck.id },
-                    id => { s.undoDeck = null; this.loadDecks(s, id); });
-            } else if (side === 'url') {
-                this.importDeck(s, draft.url.trim());
-            } else if (side === 'front') {
-                draft.side = 'back';
-                draft.shift = true;
-                draft.mode = 0;
-                this.editCard(s);
-            } else {
-                const deck = draft.deck;
-                const action = draft.card ? 'edit' : 'add';
-                this.run(s, action, { card: draft.card, front: draft.front, back: draft.back, deck: deck && deck.id }, () => {
-                    s.undoDeck = null;
-                    if (draft.returnTo) { draft.returnTo(); return; }
-                    this.speak(s, 'Card saved.');
-                    this.render(s, 'Card saved', 'Added to ' + (deck ? this.preview(deck.name) : 'My Cards') + '.', {
-                        add: () => this.addCard(s, deck), decks: () => this.loadDecks(s, deck && deck.id)
-                    });
-                });
-            }
-        };
         const titles = {
             url: 'Type the HTTPS deck link', front: 'Type the question', back: 'Type the answer',
             text: draft.task === 'search' ? 'Search this deck' : 'Deck name'
         };
-        this.render(s, titles[side], ' ', actions);
+        const title = titles[side];
+        const value = draft[side];
+        const keyboard = global.be && global.be.keyboard;
+        if (!useCustomKeyboard && keyboard && typeof keyboard.open === 'function') {
+            if (s.keyboardOpen) return;
+            s.keyboardOpen = true;
+            this.render(s, title, ' ', {});
+            const current = () => this.session === s && s.draft === draft && draft.side === side;
+            Promise.resolve().then(() => {
+                if (!current()) return null;
+                return keyboard.open({
+                    prompt: title, text: value, min: draft.task === 'search' ? 0 : 1, max: 500
+                });
+            }).then(text => {
+                s.keyboardOpen = false;
+                if (!current()) return;
+                if (text === null) { this.cancelEdit(s); return; }
+                draft[side] = text;
+                if (text.trim() || draft.task === 'search') this.submitEdit(s);
+                else this.editCard(s);
+            }).catch(error => {
+                s.keyboardOpen = false;
+                if (!current()) return;
+                this.log.warn('BEam keyboard unavailable', error);
+                this.editCard(s, true);
+            });
+            return;
+        }
+        const actions = {
+            shift: () => { draft.shift = !draft.shift; this.editCard(s, true); },
+            symbols: () => { draft.mode = (draft.mode + 1) % 3; this.editCard(s, true); },
+            backspace: () => { draft[side] = draft[side].slice(0, -1); this.editCard(s, true); },
+            space: () => this.addCharacter(s, ' '),
+            cancel: () => this.cancelEdit(s)
+        };
+        s.keys.filter(key => key.mode === draft.mode).forEach(key => {
+            actions[key.id] = () => this.addCharacter(s, draft.shift ? key.character.toUpperCase() : key.character);
+        });
+        if (value.trim() || draft.task === 'search') actions.done = () => this.submitEdit(s);
+        this.render(s, title, ' ', actions);
         const display = value.length > 74 ? '…' + value.slice(-73) : value;
         s.view.getComponentById('editor').text = display + '|' + (draft.shift && !draft.mode ? '   [Shift]' : '');
+    }
+
+    cancelEdit(s) {
+        const draft = s.draft;
+        s.draft = null;
+        if (draft.returnTo) draft.returnTo();
+        else if (draft.side === 'text') this.deckTools(s, draft.deck);
+        else this.chooseDeck(s);
+    }
+
+    submitEdit(s) {
+        const draft = s.draft;
+        const side = draft.side;
+        if (side === 'text') {
+            if (draft.task === 'search') this.searchDeck(s, draft.deck, draft.text);
+            else this.run(s, draft.task, { name: draft.text, deck: draft.deck && draft.deck.id },
+                id => { s.undoDeck = null; this.loadDecks(s, id); });
+        } else if (side === 'url') {
+            this.importDeck(s, draft.url.trim());
+        } else if (side === 'front') {
+            draft.side = 'back';
+            draft.shift = true;
+            draft.mode = 0;
+            this.editCard(s);
+        } else {
+            const deck = draft.deck;
+            const action = draft.card ? 'edit' : 'add';
+            this.run(s, action, { card: draft.card, front: draft.front, back: draft.back, deck: deck && deck.id }, () => {
+                s.undoDeck = null;
+                if (draft.returnTo) { draft.returnTo(); return; }
+                this.speak(s, 'Card saved.');
+                this.render(s, 'Card saved', 'Added to ' + (deck ? this.preview(deck.name) : 'My Cards') + '.', {
+                    add: () => this.addCard(s, deck), decks: () => this.loadDecks(s, deck && deck.id)
+                });
+            });
+        }
     }
 
     addCharacter(s, character) {
         const draft = s.draft;
         if (draft[draft.side].length < 500) draft[draft.side] += character;
         if (!draft.mode && /[a-z]/i.test(character)) draft.shift = false;
-        this.editCard(s);
+        this.editCard(s, true);
     }
 
     preview(text) {

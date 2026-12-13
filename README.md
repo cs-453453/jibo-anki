@@ -6,7 +6,7 @@ Review flashcards directly on Jibo. His built-in voice reads each side aloud, an
 
 1. On a 5x1 Jibo running BEam 3.2.0 or later, use [BEacon](https://5x1.com/beacon) to install **jibo-anki.zip** from the latest stable standalone release. Open **Store → ⋯ → Upload ZIP**. Allow **Run programs** when prompted so the skill can launch its bundled Anki engine.
 2. On Jibo, open **Anki Review**. Choose **Getting Started**, then tap **Study**. Tap **Reveal** to hear the answer and **Again**, **Hard**, **Good**, or **Easy** to grade it. Tap **Repeat** to hear the current side again.
-3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. Cards are added to the selected deck. When no regular deck is selected, use **Tools → New deck** to make one. Tap **Tools → Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
+3. Tap **Add card** on the deck screen to type a question and answer with Jibo’s touch keyboard. BEam 3.2.3 and later use the shared system keyboard when available. Cards are added to the selected deck. When no regular deck is selected, use **Tools → New deck** to make one. Tap **Tools → Import** to import an existing `.apkg` from a direct HTTPS download link (up to 32 MB). Swipe down to leave the skill.
 
 BEacon’s ZIP upload is a one-time setup from a browser. The tutorial deck, touch keyboard, speech, and scheduling work on Jibo itself after installation. The skill displays card text, images and equations, and plays audio clips when a card side opens. **Play audio** replays the clips. **Repeat** reads the card text with Jibo’s voice. **Next visual** cycles through images and equations on the current side. TeX inside `\(...\)` or `\[...\]` is rendered with the bundled offline MathJax 3.2.2. Supported image and audio formats depend on Jibo’s Chromium runtime.
 
@@ -27,7 +27,7 @@ Allow **Background** when installing or updating Anki Review in BEacon. On a tru
 
 ## How releases are built
 
-GitHub Actions checks every hour for new stable releases and prereleases from [ankitects/anki](https://github.com/ankitects/anki). It cross-compiles a statically linked ARMv7 executable from the upstream tag and verifies card creation, grading, and persistence in an emulated Cortex-A9 before publishing. Use the workflow’s optional tag input to backfill an older release.
+GitHub Actions checks every 15 minutes for new stable releases and prereleases from [ankitects/anki](https://github.com/ankitects/anki). It cross-compiles a statically linked ARMv7 executable from the upstream tag and verifies card creation, grading, and persistence in an emulated Cortex-A9 before publishing. The keyboard update is published once a stable BEam 3.2.3 or newer includes the shared keyboard commit. Use the workflow’s optional tag input to backfill an older release.
 
 Build locally on Linux with the upstream release’s Rust toolchain, Git, Python 3, a protobuf compiler, Zig 0.15.2, and QEMU user emulation. Check out the Anki tag with its `ftl/core-repo` and `ftl/qt-repo` submodules, then run `tools/build-native.sh /path/to/anki`. The release’s corresponding-source archive contains the upstream source, those submodules, and the Jibo integration.
 

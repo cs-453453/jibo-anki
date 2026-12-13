@@ -8,6 +8,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+BEAM = "Jibo-Revival-Group/BEam"
+KEYBOARD_COMMIT = "61b593661f94e11ba9ebef4d0dab9a152d68214e"
 UPSTREAM = "ankitects/anki"
 START = "2026-12-10T00:00:00Z"
 ROOT = Path(__file__).resolve().parent
@@ -91,7 +93,20 @@ def build_and_publish(release, existing, folder, latest):
     print(f"Published {target}", flush=True)
 
 
+def beam_keyboard_released():
+    release = api(f"repos/{BEAM}/releases/latest")
+    tag = release["tag_name"]
+    version = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-r[0-9]+)?", tag)
+    if not version or tuple(map(int, version.groups())) < (3, 2, 3):
+        return False
+    comparison = api(f"repos/{BEAM}/compare/{KEYBOARD_COMMIT}...{tag}")
+    return comparison["status"] in {"identical", "ahead"}
+
+
 def main():
+    if not beam_keyboard_released():
+        print("Waiting for a stable BEam 3.2.3 or newer containing the shared keyboard.", flush=True)
+        return
     manual = os.environ.get("UPSTREAM_TAG", "").strip()
     upstream = [release for release in releases(UPSTREAM) if not release["draft"] and release["published_at"]]
     latest = api(f"repos/{UPSTREAM}/releases/latest")["id"]

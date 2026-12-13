@@ -1,6 +1,6 @@
 {
   "name": "Anki Review",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "supported": "3.2.0",
   "type": "skill",
   "permissions": [
